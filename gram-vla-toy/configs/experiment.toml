@@ -1,0 +1,32 @@
+# Full v0 protocol. One process trains one arm.
+# Experimental paired seeds are 1, 2 and 3. data_seed stays fixed across arms.
+head = "C"
+width = 64
+seed = 1
+data_seed = 0
+steps = 1000
+val_every = 100
+batch_size = 32
+n_train = 4096
+n_val = 512
+n_cal = 128
+n_test = 512
+lr = 3.0e-4
+weight_decay = 1.0e-2
+warmup_steps = 5
+device = "cpu"
+num_workers = 0
+n_layers = 4
+n_heads = 4
+rank = 6
+n_bins = 33
+kappa = 0.45
+min_action_sep = 0.2
+coord_low = -1.0
+coord_high = 1.0
+bin_low = -1.0
+bin_high = 1.0
+intervene_after = 2
+n_directions = 8
+n_test_scenes_eval = 128
+epsilons = [0.003, 0.01, 0.03]

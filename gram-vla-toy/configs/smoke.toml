@@ -1,0 +1,23 @@
+# 20-step debug run of every head. Seed 0 is the debug seed, not one of the
+# three experimental seeds. Splits are smaller than the protocol so validation
+# and the transport estimate stay cheap; the batch, width, optimizer and loss
+# match the experiment, which is what the step-time measurement needs.
+steps = 20
+val_every = 10
+batch_size = 32
+width = 64
+seed = 0
+data_seed = 0
+heads = ["A", "B", "C"]
+n_train = 128
+n_val = 32
+n_cal = 16
+n_test = 32
+lr = 3.0e-4
+weight_decay = 1.0e-2
+warmup_steps = 5
+device = "cpu"
+num_workers = 0
+n_directions = 4
+n_test_scenes_eval = 16
+epsilons = [0.003, 0.01, 0.03]

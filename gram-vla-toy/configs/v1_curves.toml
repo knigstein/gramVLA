@@ -1,0 +1,23 @@
+# A and C trained long enough to separate the learning curve from the asymptote.
+head = "C"
+width = 64
+seed = 1
+data_seed = 0
+steps = 5000
+val_every = 100
+batch_size = 32
+rank = 6
+gram_penalty = 0.0
+n_train = 4096
+n_val = 512
+n_cal = 128
+n_test = 512
+lr = 3.0e-4
+weight_decay = 1.0e-2
+warmup_steps = 5
+device = "cpu"
+num_workers = 0
+n_directions = 8
+n_test_scenes_eval = 128
+epsilons = [0.003, 0.01, 0.03]
+runs_dir = "runs/v1"
