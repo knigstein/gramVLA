@@ -1,6 +1,11 @@
 .venv/
+.venv-mlx/
+.venv-libero-data/
 .cache/
 __pycache__/
 .pytest_cache/
 runs/
+dist/
+data/
 *.pyc
+.DS_Store

@@ -116,3 +116,46 @@ for seed in 1 2 3 4 5 6 7 8 9 10; do
   done
 done
 ```
+
+## V2, этап 1
+
+Диагностика читает чекпойнты `runs/v1` и пишет в `runs/v2/diagnose`. Обучение не запускается. Правило подбора и пороги зафиксированы в `configs/v2_diagnose.toml` до чтения новых тестовых метрик. Повторный запуск пропускает уже записанный `diagnose.json`; `--force` пересчитывает его.
+
+```bash
+python -m pytest -q
+python -m gram_vla.diagnose --config configs/v2_diagnose.toml
+python -m gram_vla.scale --config configs/v2_scale.toml
+python -m gram_vla.train --config configs/v2_matched.toml --device cpu --head C --rank 6 --seed 1
+python -m gram_vla.matched --config configs/v2_matched.toml
+```
+
+## LIBERO-Object, локальные головы
+
+Моторные головы A/C/S/R читают замороженный кэш признаков. Контракт действий и пороги сверки лежат в `configs/libero_local.toml`. Пока `runs/libero_local/manifest/contract.json` имеет статус `blocked`, обучение не стартует. 7B не скачивается без отдельного `--allow-7b`.
+
+```bash
+python -m pytest -q
+python -m gram_vla.libero_local data --config configs/libero_local.toml
+python -m gram_vla.libero_local extract --config configs/libero_local.toml --model-size 3b
+python -m gram_vla.libero_local heads --config configs/libero_local.toml --model-size 3b --head C --seed 1
+python -m gram_vla.libero_local compare --config configs/libero_local.toml --model-size 3b
+python -m gram_vla.libero_local extract --config configs/libero_local.toml --model-size 7b --allow-7b
+```
+
+## LIBERO-Object, RGB-пилот
+
+Отдельный вход: картинка основной камеры и embedding одной из двух инструкций. Синтетический пайплайн и frozen-Qwen сюда не входят. `sim_camera_transform` в `configs/libero_rgb_pilot.toml` пустой, пока поворот сырого кадра симулятора не подтверждён. Пока поле пустое, `rollout` не стартует. Кадры dataset MP4 не поворачиваются.
+
+Нужные локальные файлы — оба Parquet кадров, оба Parquet эпизодов, `meta/tasks.parquet`, `meta/info.json` и два MP4 `videos/observation.images.image/chunk-000/file-000.mp4` и `file-001.mp4`. Сейчас нет `file-001.mp4`. Полный кадр-кэш тоже не собран, поэтому `train` останавливается до первого шага. Команды ниже — это CLI `python -m gram_vla.libero_rgb`.
+
+```bash
+.venv/bin/python -m gram_vla.libero_rgb prepare --source data/libero_nvidia_v3/libero_object --out runs/libero_rgb_pilot/prepare
+.venv/bin/python -m gram_vla.libero_rgb inspect-batch --config configs/libero_rgb_pilot.toml --head C
+.venv/bin/python -m gram_vla.libero_rgb overfit --config configs/libero_rgb_pilot.toml --head C --device cpu --steps 20
+.venv/bin/python -m gram_vla.libero_rgb train --config configs/libero_rgb_pilot.toml --head C --device cuda
+.venv/bin/python -m gram_vla.libero_rgb train --config configs/libero_rgb_pilot.toml --head A --device cuda
+.venv/bin/python -m gram_vla.libero_rgb resume --config configs/libero_rgb_pilot.toml --head C --device cuda --checkpoint runs/libero_rgb_pilot/C-seed1/checkpoint.pt
+.venv/bin/python -m gram_vla.libero_rgb rollout --config configs/libero_rgb_pilot.toml
+```
+
+На одной T4 те же `train` для голов C и A, `--device cuda`, batch 32 из конфига. Веса заранее не скачиваются: CNN и ствол инициализируются на месте.

@@ -1,0 +1,51 @@
+# Locked before any matched-transport result.
+# A and C, ranks 2 and 6, 10 seeds, 5000 steps.
+# Weights are kept every 250 steps, and validation MAE is recorded on that step.
+# Pairing uses those validation numbers, never test MAE.
+
+head = "C"
+width = 64
+seed = 1
+data_seed = 0
+steps = 5000
+val_every = 250
+checkpoint_every = 250
+batch_size = 32
+rank = 6
+gram_penalty = 0.0
+n_train = 4096
+n_val = 512
+n_cal = 128
+n_test = 512
+lr = 3.0e-4
+weight_decay = 1.0e-2
+warmup_steps = 5
+device = "cpu"
+torch_num_threads = 4
+num_workers = 0
+n_directions = 8
+n_test_scenes_eval = 128
+epsilons = [0.003, 0.01, 0.03]
+runs_dir = "runs/v2/matched"
+
+# Decision, applied separately at each rank.
+# For each seed and each saved C checkpoint, take the A checkpoint of the
+# same seed and rank with the closest validation MAE. Ties keep the earlier
+# A step. The pair is comparable when |val_A - val_C| / val_C <= 0.05.
+# A seed counts as a win when the median gain over its comparable checkpoints
+# is positive. Gain is (rel_A - rel_C) / rel_A on the stacked L2 ratio.
+# H2 passes only if at least 8 of 10 seeds win and the median gain across
+# seeds that have a pair is at least 0.15.
+# Epsilon 0.03 is the one frozen in the stage-1 calibration sweep.
+match_val_tolerance = 0.05
+gain_threshold = 0.15
+seeds_required = 8
+transport_eps = 0.03
+n_transport_scenes = 128
+scene_seed = 0
+signal_rms_floor = 1.0e-4
+rms_ratio_low = 0.8
+rms_ratio_high = 1.25
+heads = ["A", "C"]
+ranks = [2, 6]
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]

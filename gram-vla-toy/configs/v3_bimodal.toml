@@ -1,0 +1,44 @@
+# Locked before any v3 bimodal result.
+task_mode = "bimodal"          # new key
+p_any = 0.5                    # share of scenes with the "any" instruction
+min_mode_sep = [0.2, 0.4, 0.8] # sweep over |a_A - a_B| per axis, one run per value
+width = 64
+data_seed = 0
+steps = 5000
+val_every = 250
+checkpoint_every = 250
+batch_size = 32
+n_train = 4096
+n_val = 512
+n_test = 512
+lr = 3.0e-4
+weight_decay = 1.0e-2
+warmup_steps = 5
+device = "cpu"
+torch_num_threads = 4
+runs_dir = "runs/v3/bimodal"
+
+# Main grid at min_mode_sep = 0.4: 6 arms x 10 seeds.
+arms = [
+  { head = "A" },
+  { head = "C", rank = 2 },
+  { head = "C", rank = 4 },
+  { head = "C", rank = 6 },
+  { head = "C", rank = 8 },        # 4 harmonics, weights 1, 1/2, 1/4, 1/8
+  { head = "M", components = 2 },  # new head
+]
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+# Separation sweep: C r4 and M2 at 0.2 and 0.8, 3 seeds each (12 runs);
+# C r2, C r6 and A at 0.2 and 0.8, 3 seeds each (18 runs).
+sweep_seeds = [1, 2, 3]
+decoders = ["mean", "mode", "component"]
+mode_mass_floor = 0.2   # a mode is covered when its +-2-bin window holds >= 0.2 mass
+main_sep = 0.4
+sweep_seps = [0.2, 0.8]
+sweep_arms = [
+  { head = "C", rank = 4 },
+  { head = "M", components = 2 },
+  { head = "C", rank = 2 },
+  { head = "C", rank = 6 },
+  { head = "A" },
+]

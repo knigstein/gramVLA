@@ -70,15 +70,24 @@ class TinyVLA(nn.Module):
         intervene_after: int = 2,
         bin_low: float = -1.0,
         bin_high: float = 1.0,
+        n_instr: int = 2,
     ):
         super().__init__()
-        if head not in {"A", "B", "C", "R", "S"}:
+        if head not in {"A", "B", "C", "R", "S", "L", "M"}:
             raise ValueError(f"unknown head {head!r}")
-        if rank < 1 or rank > 6:
-            raise ValueError("v1 heads use a rank from 1 to 6 Fourier columns")
+        if head == "L":
+            if rank < 1 or rank > width:
+                raise ValueError("L needs a rank between 1 and the trunk width")
+        elif head == "M":
+            if rank < 1:
+                raise ValueError("M needs at least one mixture component")
+        elif rank < 1 or rank > 8:
+            raise ValueError("Fourier heads use a rank from 1 to 8")
         if width % n_heads != 0:
             raise ValueError("width must be divisible by n_heads")
-        if width < 2 * rank:
+        if head == "M" and width < 4 * rank:
+            raise ValueError("width must hold an orthonormal basis for every component")
+        elif head != "M" and width < 2 * rank:
             raise ValueError("width must hold two orthogonal rank-r axial bases")
         if not 1 <= intervene_after <= n_layers:
             raise ValueError("intervene_after must point at a real block")
@@ -91,15 +100,30 @@ class TinyVLA(nn.Module):
         # shared global seed, A, B and C receive the same trunk initialization.
         self.type_embed = nn.Embedding(4, width)
         self.coord = nn.Linear(2, width, bias=False)
-        self.instr_embed = nn.Embedding(2, width)
+        self.n_instr = int(n_instr)
+        self.instr_embed = nn.Embedding(self.n_instr, width)
         self.blocks = nn.ModuleList(Block(width, n_heads) for _ in range(n_layers))
         if head == "A":
             self.Wx = nn.Linear(width, n_bins, bias=False)
             self.Wy = nn.Linear(width, n_bins, bias=False)
+        if head == "M":
+            # Only the component logits are trained. A private generator keeps
+            # this draw off the trunk RNG, so paired seeds still share the trunk.
+            generator = torch.Generator(device="cpu")
+            generator.manual_seed(int(seed) + 30011)
+            self.G = nn.Parameter(torch.randn(width, rank, generator=generator) / math.sqrt(width))
 
         centers = bin_centers(n_bins, bin_low, bin_high)
-        psi = fourier_codes(centers)
-        basis_x, basis_y, perm = axial_bases(width, rank, n_bins, seed)
+        # An even Fourier rank is exactly K = r/2 harmonics, so the logits are
+        # a trigonometric polynomial of degree K. Rank 6 stays the three-harmonic
+        # v1 code. Odd ranks keep that three-harmonic table and slice it.
+        if head in {"B", "C", "R", "S"} and rank % 2 == 0:
+            n_harmonics = rank // 2
+        else:
+            n_harmonics = 3
+        psi = fourier_codes(centers, n_harmonics)
+        basis_rank = min(rank, width // 2) if head == "M" else rank
+        basis_x, basis_y, perm = axial_bases(width, basis_rank, n_bins, seed)
         self.register_buffer("centers", centers)
         self.register_buffer("psi", psi)
         self.register_buffer("P_x", basis_x)
@@ -108,6 +132,26 @@ class TinyVLA(nn.Module):
         if head in {"R", "S"}:
             codes = _initial_codes(psi[:, :rank], head, seed)
             self.codes = nn.Parameter(codes)
+        if head == "L":
+            # Both factors are trainable and start random. A private generator
+            # keeps this draw off the trunk RNG.
+            generator = torch.Generator(device="cpu")
+            generator.manual_seed(int(seed) + 20011)
+            self.Vx = nn.Parameter(torch.randn(width, rank, generator=generator) / math.sqrt(width))
+            self.Vy = nn.Parameter(torch.randn(width, rank, generator=generator) / math.sqrt(width))
+            self.Ux = nn.Parameter(torch.randn(n_bins, rank, generator=generator) / math.sqrt(rank))
+            self.Uy = nn.Parameter(torch.randn(n_bins, rank, generator=generator) / math.sqrt(rank))
+        if head == "M":
+            generator = torch.Generator(device="cpu")
+            generator.manual_seed(int(seed) + 30011)
+            raw = torch.randn(width, 4 * rank, generator=generator)
+            orthogonal, triangular = torch.linalg.qr(raw, mode="reduced")
+            signs = torch.sign(torch.diagonal(triangular))
+            signs = torch.where(signs == 0, torch.ones_like(signs), signs)
+            self.register_buffer("P_mix", (orthogonal * signs.unsqueeze(0)).contiguous())
+            theta = math.pi * (centers + 1.0) / 2.0
+            angle = torch.stack((torch.cos(theta), torch.sin(theta)), dim=-1)
+            self.register_buffer("angle", angle)
 
     def embed(self, xy: Tensor, instr: Tensor) -> Tensor:
         if xy.ndim != 3 or xy.shape[1:] != (4, 2):
@@ -139,8 +183,8 @@ class TinyVLA(nn.Module):
 
     def factor_codes(self) -> Tensor:
         """Bin codes of shape (2, n_bins, rank). Axis 0 is x, axis 1 is y."""
-        if self.head_type == "A":
-            raise RuntimeError("the dense head has no factor codes")
+        if self.head_type in {"A", "L", "M"}:
+            raise RuntimeError("this head has no factor codes")
         if self.head_type in {"R", "S"}:
             return self.codes
         codes = self.psi[:, : self.rank]
@@ -152,6 +196,8 @@ class TinyVLA(nn.Module):
         """Return ``W_x, W_y`` such that logits are ``W h``."""
         if self.head_type == "A":
             return self.Wx.weight, self.Wy.weight
+        if self.head_type == "L":
+            return self.Ux @ self.Vx.T, self.Uy @ self.Vy.T
         codes = self.factor_codes()
         return codes[0] @ self.P_x.T, codes[1] @ self.P_y.T
 
@@ -159,6 +205,13 @@ class TinyVLA(nn.Module):
         if self.head_type == "A":
             logits_x = self.Wx(hidden)
             logits_y = self.Wy(hidden)
+        elif self.head_type == "L":
+            logits_x = (hidden @ self.Vx) @ self.Ux.T
+            logits_y = (hidden @ self.Vy) @ self.Uy.T
+        elif self.head_type == "M":
+            terms = self.mixture_terms(hidden)
+            logits_x = terms["log_marginal_x"]
+            logits_y = terms["log_marginal_y"]
         else:
             codes = self.factor_codes()
             logits_x = (hidden @ self.P_x) @ codes[0].T
@@ -185,13 +238,46 @@ class TinyVLA(nn.Module):
         R and S are scored against the smooth geometry they may leave. Their
         own current codes are a separate drift measurement.
         """
-        if self.head_type == "A":
+        if self.head_type in {"A", "L", "M"}:
             return None
         if self.head_type == "B":
             codes = self.psi[:, : self.rank][self.perm]
             return codes @ codes.T
         codes = self.psi[:, : self.rank]
         return codes @ codes.T
+
+    def mixture_terms(self, hidden: Tensor) -> dict[str, Tensor]:
+        """Shared-mode von Mises mixture. Only ``G`` is a trained head parameter."""
+        if self.head_type != "M":
+            raise RuntimeError("mixture terms belong to head M")
+        log_pi = torch.log_softmax(hidden @ self.G, dim=-1)
+        log_x = []
+        log_y = []
+        for component in range(self.rank):
+            base = 4 * component
+            direction_x = hidden @ self.P_mix[:, base : base + 2]
+            direction_y = hidden @ self.P_mix[:, base + 2 : base + 4]
+            log_x.append(torch.log_softmax(direction_x @ self.angle.T, dim=-1))
+            log_y.append(torch.log_softmax(direction_y @ self.angle.T, dim=-1))
+        log_x = torch.stack(log_x, dim=1)
+        log_y = torch.stack(log_y, dim=1)
+        log_marginal_x = torch.logsumexp(log_pi.unsqueeze(-1) + log_x, dim=1)
+        log_marginal_y = torch.logsumexp(log_pi.unsqueeze(-1) + log_y, dim=1)
+        return {
+            "log_pi": log_pi,
+            "log_x": log_x,
+            "log_y": log_y,
+            "log_marginal_x": log_marginal_x,
+            "log_marginal_y": log_marginal_y,
+        }
+
+    def mixture_nll(self, xy: Tensor, instr: Tensor, soft: Tensor) -> Tensor:
+        """Negative log mixture likelihood of the soft targets on both axes."""
+        hidden = self.forward_tail(self.forward_to(xy, instr))[:, INSTR]
+        terms = self.mixture_terms(hidden)
+        component = (soft[:, 0].unsqueeze(1) * terms["log_x"]).sum(dim=-1)
+        component = component + (soft[:, 1].unsqueeze(1) * terms["log_y"]).sum(dim=-1)
+        return -torch.logsumexp(terms["log_pi"] + component, dim=-1).mean()
 
     def code_drift(self) -> float | None:
         """Relative distance of trainable codes from the smooth initialization."""
@@ -220,6 +306,7 @@ def build_model(cfg: dict, seed: int) -> TinyVLA:
         intervene_after=int(cfg["intervene_after"]),
         bin_low=float(cfg["bin_low"]),
         bin_high=float(cfg["bin_high"]),
+        n_instr=int(cfg.get("n_instr", 2)),
     )
     model.float()
     return model
@@ -235,17 +322,20 @@ def _initial_codes(smooth: Tensor, head: str, seed: int) -> Tensor:
     return drawn / drawn.norm(dim=-1, keepdim=True).clamp_min(1e-8)
 
 
-def fourier_codes(centers: Tensor) -> Tensor:
-    """Three sine-cosine pairs on a half-turn, then per-bin normalization.
+def fourier_codes(centers: Tensor, n_harmonics: int = 3) -> Tensor:
+    """Sine-cosine pairs on a half-turn, then per-bin normalization.
 
     ``theta = pi (a + 1) / 2`` maps the bin range onto ``[0, pi]``, so the
     extreme bins sit at opposite ends of the first harmonic instead of being
-    identified by a full period. Higher harmonics are down-weighted.
+    identified by a full period. Higher harmonics are down-weighted. The
+    default of three harmonics is the v1 code. Rank 8 uses four.
     """
+    if not 1 <= n_harmonics <= 4:
+        raise ValueError("Fourier codes have one to four harmonics")
+    weights = (1.0, 0.5, 0.25, 0.125)[:n_harmonics]
     theta = math.pi * (centers + 1.0) / 2.0
-    weights = (1.0, 0.5, 0.25)
     columns = []
-    for freq, weight in zip((1, 2, 3), weights, strict=True):
+    for freq, weight in zip(range(1, n_harmonics + 1), weights, strict=True):
         columns.append(weight * torch.cos(freq * theta))
         columns.append(weight * torch.sin(freq * theta))
     codes = torch.stack(columns, dim=-1)

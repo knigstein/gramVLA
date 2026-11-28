@@ -21,7 +21,7 @@ from torch.utils.data import DataLoader
 
 from .data import ExampleDataset, generate_bundles, soft_nll
 from .evaluate import plot_learning_curve, policy_metrics, transported_cross_penalty
-from .model import build_model, locality_stats
+from .model import INSTR, build_model, locality_stats
 
 DEFAULTS: dict = {
     "head": "C",
@@ -57,6 +57,7 @@ DEFAULTS: dict = {
     "n_test_scenes_eval": 128,
     "epsilons": [0.003, 0.01, 0.03],
     "gram_penalty": 0.0,
+    "checkpoint_every": 0,
 }
 
 
@@ -112,10 +113,25 @@ def memory_pressure_summary() -> str:
 
 
 def run_dir_for(cfg: dict) -> Path:
+    if str(cfg.get("task_mode") or "") == "axes":
+        from .axes import axes_run_name
+
+        path = Path(cfg["runs_dir"]) / axes_run_name(cfg)
+        path.mkdir(parents=True, exist_ok=True)
+        return path
     name = (
         f"{cfg['head']}-d{int(cfg['width'])}-r{int(cfg['rank'])}"
         f"-n{int(cfg['steps'])}-seed{int(cfg['seed'])}"
     )
+    if str(cfg.get("task_mode") or "point") == "bimodal":
+        if cfg.get("head") == "M":
+            name = (
+                f"M-d{int(cfg['width'])}-c{int(cfg['components'])}"
+                f"-s{float(cfg['min_mode_sep']):.3g}"
+                f"-n{int(cfg['steps'])}-seed{int(cfg['seed'])}"
+            )
+        else:
+            name += f"-s{float(cfg['min_mode_sep']):.3g}"
     penalty = float(cfg.get("gram_penalty") or 0.0)
     if penalty > 0:
         name += f"-g{penalty:.3g}"
@@ -125,12 +141,23 @@ def run_dir_for(cfg: dict) -> Path:
 
 
 def train_one(cfg: dict) -> Path:
+    if cfg.get("torch_num_threads"):
+        torch.set_num_threads(int(cfg["torch_num_threads"]))
     if int(cfg["num_workers"]) != 0:
         raise ValueError("v0 trains with num_workers=0")
     device = _device(str(cfg["device"]))
     cfg = dict(cfg)
     cfg["head"] = str(cfg["head"])
     cfg.pop("heads", None)
+    if str(cfg.get("task_mode") or "point") == "bimodal":
+        if isinstance(cfg.get("min_mode_sep"), list):
+            raise ValueError("train one min_mode_sep at a time")
+        cfg["min_mode_sep"] = float(cfg["min_mode_sep"])
+        cfg["p_any"] = float(cfg["p_any"])
+        cfg["n_instr"] = 3
+        if cfg["head"] == "M":
+            cfg["components"] = int(cfg.get("components") or cfg["rank"])
+            cfg["rank"] = int(cfg["components"])
     cfg["environment"] = environment(str(device))
     out = run_dir_for(cfg)
     _write_json(out / "config.json", cfg)
@@ -148,10 +175,36 @@ def train_one(cfg: dict) -> Path:
         n_bins=int(cfg["n_bins"]),
         bin_low=float(cfg["bin_low"]),
         bin_high=float(cfg["bin_high"]),
+        task_mode=str(cfg.get("task_mode") or "point"),
+        p_any=float(cfg.get("p_any") or 0.0),
+        min_mode_sep=(
+            None
+            if str(cfg.get("task_mode") or "point") != "bimodal"
+            else float(cfg["min_mode_sep"])
+        ),
+        grip_radius=float(cfg.get("grip_radius") or 0.3),
     )
+    if cfg.get("ood_split") == "robot_q1_target_q3":
+        from .data import drop_ood_scenes
+
+        for split in ("train", "val"):
+            before = len(bundles[split]) // 2
+            bundles[split] = drop_ood_scenes(bundles[split])
+            cfg[f"{split}_scenes_kept"] = len(bundles[split]) // 2
+            cfg[f"{split}_scenes_dropped"] = before - cfg[f"{split}_scenes_kept"]
+            print(
+                f"ood {split}: kept {cfg[f'{split}_scenes_kept']} "
+                f"dropped {cfg[f'{split}_scenes_dropped']}",
+                flush=True,
+            )
     # Model seed is independent of data_seed. Resetting it here is what makes
     # a B/C pair share trunk weights, batch order and axial bases.
-    model = build_model(cfg, seed=int(cfg["seed"]))
+    if str(cfg.get("task_mode") or "") == "axes":
+        from .axes import build_axes_model
+
+        model = build_axes_model(cfg, seed=int(cfg["seed"]))
+    else:
+        model = build_model(cfg, seed=int(cfg["seed"]))
     if any(param.dtype != torch.float32 for param in model.parameters()):
         raise RuntimeError("the working experiment is FP32")
     smooth = locality_stats(model.psi)
@@ -189,7 +242,8 @@ def train_one(cfg: dict) -> Path:
     val_every = int(cfg["val_every"])
     warmup = int(cfg["warmup_steps"])
     metrics_path = out / "metrics.csv"
-    fields = ["step", "train_loss", "val_mae", "val_nll", "val_switch", "step_sec", "gram_pen"]
+    fields = ["step", "train_loss", "val_mae", "val_nll", "val_switch", "step_sec", "gram_pen", "h2_norm"]
+    checkpoint_every = int(cfg.get("checkpoint_every") or 0)
     penalty_weight = float(cfg.get("gram_penalty") or 0.0)
     with metrics_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
@@ -201,9 +255,29 @@ def train_one(cfg: dict) -> Path:
             instr = batch["instr"].to(device)
             soft = batch["soft"].to(device)
             optimizer.zero_grad(set_to_none=True)
-            nll = soft_nll(model(xy, instr)["logits"], soft)
+            if str(cfg.get("task_mode") or "") == "axes":
+                from .axes import axes_loss
+
+                heading = batch["heading"].to(device)
+                grip = batch["grip"].to(device)
+                nll = axes_loss(model, xy, instr, soft, heading, grip)
+            elif model.head_type == "M":
+                nll = model.mixture_nll(xy, instr, soft)
+            else:
+                nll = soft_nll(model(xy, instr)["logits"], soft)
             penalty_term = nll.new_zeros(())
-            if penalty_weight > 0:
+            if penalty_weight > 0 and cfg.get("penalty_type") == "cross_token":
+                from .level2 import cross_token_penalty
+
+                penalty_term = cross_token_penalty(
+                    model,
+                    xy,
+                    instr,
+                    n_probes=int(cfg.get("jvp_probes") or 4),
+                    step=step,
+                    tokens=tuple(cfg.get("penalty_tokens") or ("obj_a", "obj_b")),
+                )
+            elif penalty_weight > 0:
                 penalty_term = transported_cross_penalty(model, xy, instr)
             loss = nll + penalty_weight * penalty_term
             if penalty_weight > 0:
@@ -223,20 +297,43 @@ def train_one(cfg: dict) -> Path:
                 "val_switch": None,
                 "step_sec": elapsed,
                 "gram_pen": float(penalty_term.detach()),
+                "h2_norm": None,
             }
             if step % val_every == 0 or step == steps:
-                score = policy_metrics(
-                    model, bundles["val"], device, int(cfg["batch_size"])
-                )
-                model.train()
+                if str(cfg.get("task_mode") or "") == "axes":
+                    from .axes import validation_error
+
+                    score = {
+                        "mae": validation_error(
+                            model,
+                            bundles["val"],
+                            device,
+                            int(cfg["batch_size"]),
+                            float(cfg["wrap_zone"]),
+                        ),
+                        "nll": None,
+                        "e_switch": None,
+                    }
+                else:
+                    score = policy_metrics(
+                        model, bundles["val"], device, int(cfg["batch_size"])
+                    )
                 row["val_mae"] = score["mae"]
                 row["val_nll"] = score["nll"]
                 row["val_switch"] = score["e_switch"]
+                row["h2_norm"] = _instruction_norm(
+                    model, bundles["val"], device, int(cfg["batch_size"])
+                )
+                model.train()
                 # A tie keeps the earlier checkpoint.
                 if score["mae"] < best_mae:
                     best_mae = score["mae"]
                     best_step = step
                     torch.save(model.state_dict(), out / "checkpoint.pt")
+                if checkpoint_every and (step % checkpoint_every == 0 or step == steps):
+                    periodic = out / "checkpoints" / f"step_{step:05d}.pt"
+                    periodic.parent.mkdir(parents=True, exist_ok=True)
+                    torch.save(model.state_dict(), periodic)
             rows.append(row)
             writer.writerow(_csv_row(row))
             handle.flush()
@@ -277,6 +374,25 @@ def train_one(cfg: dict) -> Path:
         flush=True,
     )
     return out
+
+
+def _instruction_norm(model, bundle, device: torch.device, batch_size: int) -> float:
+    """Mean L2 norm of the block-2 instruction token on one split."""
+    total = 0.0
+    count = 0
+    was_training = model.training
+    model.eval()
+    with torch.no_grad():
+        for start in range(0, len(bundle), batch_size):
+            xy = bundle.xy[start : start + batch_size].to(device)
+            instr = bundle.instr[start : start + batch_size].to(device)
+            hidden = model.forward_to(xy, instr)
+            norm = hidden[:, INSTR, :].norm(dim=-1)
+            total += float(norm.sum())
+            count += int(norm.shape[0])
+    if was_training:
+        model.train()
+    return total / max(count, 1)
 
 
 def _next_batch(loader: DataLoader, iterator):
@@ -375,6 +491,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--rank", type=int, default=None)
     parser.add_argument("--steps", type=int, default=None)
     parser.add_argument("--gram-penalty", type=float, default=None)
+    parser.add_argument("--mode-sep", type=float, default=None)
+    parser.add_argument("--components", type=int, default=None)
+    parser.add_argument("--axis", default=None)
+    parser.add_argument("--geometry", default=None)
+    parser.add_argument("--grip-bins", type=int, default=None)
+    parser.add_argument("--grip-rank", type=int, default=None)
     parser.add_argument("--runs-dir", default=None)
     args = parser.parse_args(argv)
     cfg = load_config(Path(args.config))
@@ -390,11 +512,32 @@ def main(argv: list[str] | None = None) -> None:
         cfg["steps"] = args.steps
     if args.gram_penalty is not None:
         cfg["gram_penalty"] = args.gram_penalty
+    if args.mode_sep is not None:
+        cfg["min_mode_sep"] = args.mode_sep
+    if args.components is not None:
+        cfg["components"] = args.components
+        cfg["rank"] = args.components
+    if args.axis:
+        cfg["axis"] = args.axis
+        cfg["xy_head"] = "C"
+        cfg["xy_rank"] = 2
+        cfg["xy_geometry"] = "semicircle"
+        if args.axis == "heading":
+            cfg["heading_head"] = args.head or cfg.get("head")
+            cfg["heading_geometry"] = args.geometry or "dense"
+            cfg["heading_rank"] = args.rank or 0
+            cfg["head"] = cfg["heading_head"]
+        else:
+            cfg["grip_head"] = args.head or cfg.get("head")
+            cfg["grip_geometry"] = args.geometry or "dense"
+            cfg["grip_rank"] = args.grip_rank or 0
+            cfg["grip_bins"] = args.grip_bins or 2
+            cfg["head"] = cfg["grip_head"]
     if args.runs_dir:
         cfg["runs_dir"] = args.runs_dir
     heads = _selected_heads(cfg, args.head)
     for head in heads:
-        if head not in {"A", "B", "C", "R", "S"}:
+        if head not in {"A", "B", "C", "R", "S", "L", "M"}:
             raise ValueError(f"unknown head {head!r}")
     multi = len(heads) > 1 and os.environ.get("GRAM_VLA_CHILD") != "1"
     if multi:

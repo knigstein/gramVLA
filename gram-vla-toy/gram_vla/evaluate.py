@@ -197,7 +197,7 @@ def per_example_logit_rows(model: TinyVLA, xy: Tensor, instr: Tensor) -> Tensor:
     with torch.enable_grad():
         hidden = model.forward_to(xy, instr).detach().requires_grad_(True)
         final = model.forward_tail(hidden)[:, INSTR, :]
-        if model.head_type == "A":
+        if model.head_type in {"A", "L"}:
             return _dense_rows(model, hidden, final)
         return _factor_rows(model, hidden, final)
 
@@ -709,13 +709,21 @@ def _jsonable(value):
     raise TypeError(f"cannot encode {type(value)}")
 
 
-def load_checkpoint(run_dir: Path, device: torch.device) -> tuple[TinyVLA, dict]:
+def load_checkpoint(
+    run_dir: Path, device: torch.device, weights: Path | None = None
+) -> tuple[TinyVLA, dict]:
     cfg = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
-    model = build_model(cfg, seed=int(cfg["seed"]))
+    if cfg.get("task_mode") == "axes":
+        from .axes import build_axes_model
+
+        model = build_axes_model(cfg, seed=int(cfg["seed"]))
+    else:
+        model = build_model(cfg, seed=int(cfg["seed"]))
+    path = weights if weights is not None else run_dir / "checkpoint.pt"
     try:
-        state = torch.load(run_dir / "checkpoint.pt", map_location="cpu", weights_only=True)
+        state = torch.load(path, map_location="cpu", weights_only=True)
     except TypeError:
-        state = torch.load(run_dir / "checkpoint.pt", map_location="cpu")
+        state = torch.load(path, map_location="cpu")
     model.load_state_dict(state)
     model.to(device)
     model.eval()

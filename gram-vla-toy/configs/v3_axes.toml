@@ -1,0 +1,27 @@
+# Locked before any v3 axes result.
+task_mode = "axes"                  # new key: x, y, heading, grip
+grip_radius = 0.3
+width = 64
+data_seed = 0
+steps = 2000
+val_every = 250
+batch_size = 32
+lr = 3.0e-4
+weight_decay = 1.0e-2
+device = "cpu"
+torch_num_threads = 4
+runs_dir = "runs/v3/axes"
+
+# x and y keep C r2 semicircle in every arm.
+arms_heading = [
+  { heading_head = "A" },
+  { heading_head = "C", rank = 2, geometry = "semicircle" },
+  { heading_head = "C", rank = 2, geometry = "circle" },      # new geometry
+]
+arms_grip = [
+  { grip_head = "A", grip_bins = 2 },
+  { grip_head = "C", geometry = "orthogonal", grip_rank = 2 },
+  { grip_head = "C", geometry = "antipodal", grip_rank = 1 }, # new geometry
+]
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+wrap_zone = 0.8                      # |omega| > 0.8 counts as the wrap zone

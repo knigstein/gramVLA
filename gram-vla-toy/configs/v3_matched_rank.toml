@@ -1,0 +1,45 @@
+# Locked before any v3 result. A and C checkpoints are reused from runs/v2/matched.
+head = "R"
+width = 64
+data_seed = 0
+steps = 5000
+val_every = 250
+checkpoint_every = 250
+batch_size = 32
+gram_penalty = 0.0
+n_train = 4096
+n_val = 512
+n_cal = 128
+n_test = 512
+lr = 3.0e-4
+weight_decay = 1.0e-2
+warmup_steps = 5
+device = "cpu"
+torch_num_threads = 4
+num_workers = 0
+n_directions = 8
+n_test_scenes_eval = 128
+epsilons = [0.003, 0.01, 0.03]
+runs_dir = "runs/v3/matched_rank"
+reuse_runs_dir = "runs/v2/matched"
+reuse_heads = ["A", "C"]
+
+heads = ["R", "L"]
+ranks = [2, 6]
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+match_val_tolerance = 0.05
+transport_eps = 0.03
+n_transport_scenes = 128
+scene_seed = 0
+signal_rms_floor = 1.0e-4
+rms_ratio_low = 0.8
+rms_ratio_high = 1.25
+
+# Gain = (rel_reference - rel_candidate) / rel_reference.
+# Each candidate checkpoint is paired with the closest reference validation MAE.
+comparisons = [["R", "C"], ["L", "C"], ["A", "R"], ["A", "L"]]
+gain_threshold = 0.15
+null_band = 0.05
+seeds_required = 8
+min_pairable_seeds = 8

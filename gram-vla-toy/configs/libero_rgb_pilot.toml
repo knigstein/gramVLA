@@ -1,0 +1,29 @@
+# RGB pilot. sim_camera_transform stays empty until it is confirmed.
+# Rollout refuses to start while it is empty. Dataset MP4 frames are not rotated.
+
+source = "data/libero_nvidia_v3/libero_object"
+prepare_dir = "runs/libero_rgb_pilot/prepare"
+runs_dir = "runs/libero_rgb_pilot"
+repo = "nvidia/LIBERO_LeRobot_v3"
+revision = "e5907374380b8f96511957e6ba5582be52a1e179"
+split_seed = 42
+sim_camera_transform = ""
+
+width = 320
+n_layers = 8
+n_heads = 8
+rank = 6
+n_bins = 33
+image_size = 128
+
+lr = 3.0e-4
+weight_decay = 1.0e-2
+batch_size = 32
+steps = 2000
+val_every = 100
+seed = 1
+head = "C"
+device = "cpu"
+
+overfit_steps = 20
+overfit_batch_size = 4

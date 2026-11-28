@@ -1,0 +1,59 @@
+# Locked before any v2 test metric is read.
+# Stage 1 reads existing v1 checkpoints. It does not train and does not
+# overwrite runs/v0 or runs/v1.
+
+source_runs = "runs/v1"
+out_dir = "runs/v2/diagnose"
+device = "cpu"
+torch_num_threads = 4
+
+# Arms. Penalty 0 is the unregularized run. The v1 penalty tag is the
+# three-significant-digit suffix already used in those directory names.
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+position_heads = ["C", "S"]
+position_steps = 1000
+position_rank = 6
+position_width = 64
+penalties = [0.0, 0.273]
+
+# 1A. Same scenes for every arm. Scene ids come from data_seed inside the
+# checkpoint config; the subset seed below does not depend on the model seed.
+n_position_scenes = 64
+scene_seed = 0
+# Epsilon is chosen once, on the calibration split of C-d64-r6-n1000-seed1,
+# at the instruction position, using two unit directions from make_directions
+# with seed 1. The set below is scored by the median finite-difference / VJP
+# gap. The winner is frozen for every arm and position.
+epsilons = [0.003, 0.01, 0.03]
+fd_agree = 0.05
+hidden_delta_floor = 1.0e-4
+signal_rms_floor = 1.0e-4
+
+# Source state is instruction A. The donor is instruction B of the same scene.
+# The local direction at a position is the unit hidden difference at that
+# position. A same-state replacement is the zero control. Replacing every
+# position must reproduce the donor's tail. Single-position effects are not
+# added up.
+
+# 1B. The trained head is applied to the instruction token right after block 2.
+# No new readout is fit. A relative MAE change at or below this value is
+# reported as "almost unchanged" and is only a reason to train a two-block
+# model from scratch later.
+ablation_small_mae_gap = 0.05
+
+# 1C. Pair the best validation checkpoint of A at 5000 steps with the best
+# validation checkpoint of C at 1000 steps, same seed. Match on recomputed
+# validation MAE, never on test. A pair is strictly comparable when
+# |val_A - val_C| / val_C <= match_val_tolerance.
+# The probe direction is the unit instruction-token difference
+# h_2(B) - h_2(A), taken at the instruction-A state.
+# The mean Jacobian is fit on that checkpoint's calibration split only.
+# Test scenes are the shared scene_seed subset of size n_transport_scenes.
+# The reported relative error is ||s_pred - s_true||_2 / ||s_true||_2
+# over the stacked probes, not the mean of per-probe ratios.
+match_steps_a = 5000
+match_steps_c = 1000
+match_val_tolerance = 0.05
+n_transport_scenes = 128
+mae_atol = 1.0e-4
+mae_rtol = 1.0e-3

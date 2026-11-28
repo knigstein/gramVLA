@@ -1,0 +1,33 @@
+# Locked before any v3 level-2 result.
+# Stage a: calibration on seeds 101-103, C r2 only. Pick the largest lambda
+# with val MAE within +3% of the unpenalized C on the same seeds. Freeze it.
+# Stage b: 4 arms x 10 seeds with the frozen lambda.
+width = 64
+rank = 2
+data_seed = 0
+steps = 5000
+val_every = 250
+checkpoint_every = 250
+batch_size = 32
+lr = 3.0e-4
+weight_decay = 1.0e-2
+device = "cpu"
+torch_num_threads = 4
+runs_dir = "runs/v3/level2"
+
+penalty_type = "cross_token"        # new key; "self" is the v1 penalty
+penalty_after = 2
+penalty_tokens = ["obj_a", "obj_b"]
+jvp_probes = 4
+calib_lambdas = [0.03, 0.1, 0.3]
+calib_seeds = [101, 102, 103]
+calib_val_tolerance = 0.03
+ood_split = "robot_q1_target_q3"    # new key
+
+arms = [
+  { head = "C", penalty = 0.0 },
+  { head = "C", penalty = "frozen" },
+  { head = "A", penalty = 0.0 },
+  { head = "A", penalty = "frozen" },
+]
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]

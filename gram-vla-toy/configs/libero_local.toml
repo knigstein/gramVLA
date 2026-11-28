@@ -1,0 +1,58 @@
+# Locked before any motor-head test metric. Do not edit thresholds after the first result.
+
+repo = "lerobot/libero"
+revision = "a1aaacb7f6cd6ee5fb43120f673cebb0cfea7dd4"
+suite = "libero_object"
+fps = 10.0
+camera = "observation.images.image"
+noop_filter = "none"
+source_dir = "runs/libero_local/source"
+manifest_dir = "runs/libero_local/manifest"
+feature_root = "runs/libero_local/features"
+heads_root = "runs/libero_local/heads"
+contract_json = "runs/libero_local/manifest/contract.json"
+
+task_ids = [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+instructions = [
+  "pick up the orange juice and place it in the basket",
+  "pick up the ketchup and place it in the basket",
+  "pick up the cream cheese and place it in the basket",
+  "pick up the bbq sauce and place it in the basket",
+  "pick up the alphabet soup and place it in the basket",
+  "pick up the milk and place it in the basket",
+  "pick up the salad dressing and place it in the basket",
+  "pick up the butter and place it in the basket",
+  "pick up the tomato sauce and place it in the basket",
+  "pick up the chocolate pudding and place it in the basket",
+]
+
+split_seed = 0
+split_fractions = [0.70, 0.15, 0.15]
+n_bins = 33
+rank = 6
+constant_span = 1.0e-4
+
+align_min_corr = 0.5
+# Residual gap on sharp command changes. A raw correlation margin cannot
+# separate a one-frame shift when the command is smooth.
+residual_gap = 0.10
+align_axis_min_corr = 0.3
+gripper_binary_fraction = 0.98
+gripper_opening_margin = 0.005
+gripper_horizon = 8
+
+lr = 3.0e-4
+weight_decay = 1.0e-2
+batch_size = 64
+max_steps = 2000
+val_every = 100
+val_mae_mark = 0.15
+min_paired_effect = 0.05
+research_seeds = [1, 2, 3]
+allow_fixture = false
+
+max_pixels = 65536
+extract_budget_sec = 1500
+feature_norm = "none"
+model_3b = "mlx-community/Qwen2.5-VL-3B-Instruct-4bit"
+model_7b = "mlx-community/Qwen2.5-VL-7B-Instruct-4bit"

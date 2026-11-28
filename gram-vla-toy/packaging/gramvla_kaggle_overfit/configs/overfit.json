@@ -1,0 +1,20 @@
+{
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "steps": 400,
+  "seed": 1,
+  "width": 320,
+  "n_layers": 8,
+  "n_heads": 8,
+  "rank": 6,
+  "n_bins": 33,
+  "batch_size": "the whole fixed batch, every step",
+  "dtype": "float32",
+  "optimizer": "AdamW",
+  "dropout": 0.0,
+  "augmentation": false,
+  "sim_camera_transform": "unconfirmed",
+  "mp4_rotated": false,
+  "gripper_label": "dataset 0/1, not converted to +1/-1",
+  "observation_state": false
+}
