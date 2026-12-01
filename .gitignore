@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+htmlcov/
+.coverage
+.coverage.*
+build/
+dist/
+.eggs/
+*.egg-info/
+
+# Local environments and secrets
+.venv/
+.venv-*/
+venv/
+env/
+.env
+.env.*
+
+# Caches created on import (matplotlib/fontconfig) and by tooling
+.cache/
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Training outputs. Configs point runs, features, manifests and heads here.
+runs/
+checkpoints/
+wandb/
+
+# Downloaded datasets and weights. Not the checked-in JSON configs.
+data/
+models/
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.npy
+*.parquet
+*.arrow
+*.safetensors
+*.log
+
+# Drafts and generated explainers. Reports in the repo root stay tracked.
+/plan.md
+/gram-vla-libero-local-cursor-plan.md
+/gram_vla_explainer.pdf
+/gram_vla_explainer_v2.pdf
