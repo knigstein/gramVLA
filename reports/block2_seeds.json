@@ -1,0 +1,372 @@
+{
+  "protocol": "Head S trained at r=6 for 5000 steps. Part 1 gain is on rel_eval over the matched.py pair set. Part 2 rel_l2 uses the exact identity split. J_bar is the calibration mean only.",
+  "environment": {
+    "python": "3.12.16",
+    "python_full": "3.12.16 (main, Oct 26 2026, 13:59:40) [Clang 23.1.3 ]",
+    "torch": "2.15.0",
+    "numpy": "2.5.5",
+    "platform": "macOS-27.0.1-arm64-arm-64bit",
+    "device": "cpu",
+    "dtype": "float32",
+    "torch_num_threads": 4,
+    "cpu_count": 10
+  },
+  "comparisons": [
+    {
+      "name": "A→S (r=6)",
+      "seeds": [
+        {
+          "seed": 1,
+          "status": "ok",
+          "n_pairs": 10,
+          "median_gain": 0.18492118209116282,
+          "median_gain_fd": 0.18492650913820502
+        },
+        {
+          "seed": 2,
+          "status": "ok",
+          "n_pairs": 9,
+          "median_gain": 0.3917385748405924,
+          "median_gain_fd": 0.3917481221023606
+        },
+        {
+          "seed": 3,
+          "status": "ok",
+          "n_pairs": 9,
+          "median_gain": 0.2569804825146522,
+          "median_gain_fd": 0.2569931967341947
+        },
+        {
+          "seed": 4,
+          "status": "ok",
+          "n_pairs": 6,
+          "median_gain": 0.3644001507515795,
+          "median_gain_fd": 0.3643925095026538
+        },
+        {
+          "seed": 5,
+          "status": "ok",
+          "n_pairs": 7,
+          "median_gain": 0.3381992353820072,
+          "median_gain_fd": 0.3382079822595066
+        },
+        {
+          "seed": 6,
+          "status": "ok",
+          "n_pairs": 6,
+          "median_gain": 0.3880421554790155,
+          "median_gain_fd": 0.38802552788006484
+        },
+        {
+          "seed": 7,
+          "status": "ok",
+          "n_pairs": 11,
+          "median_gain": 0.37288894130359324,
+          "median_gain_fd": 0.37288441956029894
+        },
+        {
+          "seed": 8,
+          "status": "ok",
+          "n_pairs": 9,
+          "median_gain": 0.3281708496041462,
+          "median_gain_fd": 0.3281511213516471
+        },
+        {
+          "seed": 9,
+          "status": "ok",
+          "n_pairs": 10,
+          "median_gain": 0.34862288085785775,
+          "median_gain_fd": 0.3486419483481219
+        },
+        {
+          "seed": 10,
+          "status": "ok",
+          "n_pairs": 7,
+          "median_gain": 0.2833827771978338,
+          "median_gain_fd": 0.28337044302716446
+        }
+      ],
+      "decision_fd": {
+        "seeds": 10,
+        "seeds_with_a_pair": 10,
+        "seeds_c_better": 10,
+        "median_gain": 0.3434249653038143,
+        "passed": true
+      },
+      "decision_eval": {
+        "seeds": 10,
+        "seeds_with_a_pair": 10,
+        "seeds_c_better": 10,
+        "median_gain": 0.34341105811993244,
+        "passed": true
+      }
+    },
+    {
+      "name": "R→S (r=6)",
+      "seeds": [
+        {
+          "seed": 1,
+          "status": "ok",
+          "n_pairs": 9,
+          "median_gain": 0.36361461413554974,
+          "median_gain_fd": 0.3636260679941224
+        },
+        {
+          "seed": 2,
+          "status": "ok",
+          "n_pairs": 4,
+          "median_gain": 0.46333850327792325,
+          "median_gain_fd": 0.4633364105890832
+        },
+        {
+          "seed": 3,
+          "status": "ok",
+          "n_pairs": 7,
+          "median_gain": 0.32402635455837253,
+          "median_gain_fd": 0.3240337373156941
+        },
+        {
+          "seed": 4,
+          "status": "ok",
+          "n_pairs": 11,
+          "median_gain": 0.38580242321237523,
+          "median_gain_fd": 0.3858039553894544
+        },
+        {
+          "seed": 5,
+          "status": "ok",
+          "n_pairs": 4,
+          "median_gain": 0.38146175174211716,
+          "median_gain_fd": 0.3814585182042554
+        },
+        {
+          "seed": 6,
+          "status": "ok",
+          "n_pairs": 6,
+          "median_gain": 0.45502046081399794,
+          "median_gain_fd": 0.4550128555284247
+        },
+        {
+          "seed": 7,
+          "status": "ok",
+          "n_pairs": 3,
+          "median_gain": 0.5670865914801635,
+          "median_gain_fd": 0.5670810607514146
+        },
+        {
+          "seed": 8,
+          "status": "ok",
+          "n_pairs": 9,
+          "median_gain": 0.40751482663973787,
+          "median_gain_fd": 0.40751220916562997
+        },
+        {
+          "seed": 9,
+          "status": "ok",
+          "n_pairs": 11,
+          "median_gain": 0.33030064380844215,
+          "median_gain_fd": 0.33033196557006006
+        },
+        {
+          "seed": 10,
+          "status": "ok",
+          "n_pairs": 11,
+          "median_gain": 0.39230261820625256,
+          "median_gain_fd": 0.39229850176389514
+        }
+      ],
+      "decision_fd": {
+        "seeds": 10,
+        "seeds_with_a_pair": 10,
+        "seeds_c_better": 10,
+        "median_gain": 0.38905122857667473,
+        "passed": true
+      },
+      "decision_eval": {
+        "seeds": 10,
+        "seeds_with_a_pair": 10,
+        "seeds_c_better": 10,
+        "median_gain": 0.3890525207093139,
+        "passed": true
+      }
+    },
+    {
+      "name": "L→S (r=6)",
+      "seeds": [
+        {
+          "seed": 1,
+          "status": "ok",
+          "n_pairs": 5,
+          "median_gain": 0.2280458366363659,
+          "median_gain_fd": 0.22807582070093907
+        },
+        {
+          "seed": 2,
+          "status": "ok",
+          "n_pairs": 3,
+          "median_gain": 0.5900319854450111,
+          "median_gain_fd": 0.5900531140431075
+        },
+        {
+          "seed": 3,
+          "status": "ok",
+          "n_pairs": 7,
+          "median_gain": 0.45460483391392964,
+          "median_gain_fd": 0.4546087022459778
+        },
+        {
+          "seed": 4,
+          "status": "ok",
+          "n_pairs": 10,
+          "median_gain": 0.34712856582774143,
+          "median_gain_fd": 0.3471397260543789
+        },
+        {
+          "seed": 5,
+          "status": "ok",
+          "n_pairs": 3,
+          "median_gain": 0.46990913723694655,
+          "median_gain_fd": 0.4699241872172271
+        },
+        {
+          "seed": 6,
+          "status": "ok",
+          "n_pairs": 9,
+          "median_gain": 0.4484705739614852,
+          "median_gain_fd": 0.4484623450371564
+        },
+        {
+          "seed": 7,
+          "status": "ok",
+          "n_pairs": 6,
+          "median_gain": 0.41780341032261886,
+          "median_gain_fd": 0.4177885638174007
+        },
+        {
+          "seed": 8,
+          "status": "ok",
+          "n_pairs": 11,
+          "median_gain": 0.5332794677418062,
+          "median_gain_fd": 0.5333033606250627
+        },
+        {
+          "seed": 9,
+          "status": "ok",
+          "n_pairs": 11,
+          "median_gain": 0.48299831103057095,
+          "median_gain_fd": 0.4830197006488678
+        },
+        {
+          "seed": 10,
+          "status": "ok",
+          "n_pairs": 13,
+          "median_gain": 0.35302394326433023,
+          "median_gain_fd": 0.35301985849670725
+        }
+      ],
+      "decision_fd": {
+        "seeds": 10,
+        "seeds_with_a_pair": 10,
+        "seeds_c_better": 10,
+        "median_gain": 0.4515355236415671,
+        "passed": true
+      },
+      "decision_eval": {
+        "seeds": 10,
+        "seeds_with_a_pair": 10,
+        "seeds_c_better": 10,
+        "median_gain": 0.4515377039377074,
+        "passed": true
+      }
+    },
+    {
+      "name": "S→C (r=6)",
+      "seeds": [
+        {
+          "seed": 1,
+          "status": "ok",
+          "n_pairs": 15,
+          "median_gain": 0.028567490692003424,
+          "median_gain_fd": 0.028559737575927453
+        },
+        {
+          "seed": 2,
+          "status": "ok",
+          "n_pairs": 13,
+          "median_gain": 0.022664688122174054,
+          "median_gain_fd": 0.02267444942288346
+        },
+        {
+          "seed": 3,
+          "status": "ok",
+          "n_pairs": 16,
+          "median_gain": -0.00461833100776808,
+          "median_gain_fd": -0.004607347991871404
+        },
+        {
+          "seed": 4,
+          "status": "ok",
+          "n_pairs": 16,
+          "median_gain": 0.025312764792621338,
+          "median_gain_fd": 0.025282690382691254
+        },
+        {
+          "seed": 5,
+          "status": "ok",
+          "n_pairs": 18,
+          "median_gain": 0.010499025271812453,
+          "median_gain_fd": 0.010452295724084178
+        },
+        {
+          "seed": 6,
+          "status": "ok",
+          "n_pairs": 18,
+          "median_gain": 0.020451268527938403,
+          "median_gain_fd": 0.02040700783171042
+        },
+        {
+          "seed": 7,
+          "status": "ok",
+          "n_pairs": 14,
+          "median_gain": 0.032892535398346634,
+          "median_gain_fd": 0.03292370598973022
+        },
+        {
+          "seed": 8,
+          "status": "ok",
+          "n_pairs": 15,
+          "median_gain": 0.00455074775772621,
+          "median_gain_fd": 0.004557414087702026
+        },
+        {
+          "seed": 9,
+          "status": "ok",
+          "n_pairs": 15,
+          "median_gain": 0.01795632547723376,
+          "median_gain_fd": 0.017919130682957935
+        },
+        {
+          "seed": 10,
+          "status": "ok",
+          "n_pairs": 18,
+          "median_gain": 0.027239894248680032,
+          "median_gain_fd": 0.02723624645586645
+        }
+      ],
+      "decision_fd": {
+        "seeds": 10,
+        "seeds_with_a_pair": 10,
+        "seeds_c_better": 9,
+        "median_gain": 0.02154072862729694,
+        "passed": true
+      },
+      "decision_eval": {
+        "seeds": 10,
+        "seeds_with_a_pair": 10,
+        "seeds_c_better": 9,
+        "median_gain": 0.02155797832505623,
+        "passed": true
+      }
+    }
+  ]
+}

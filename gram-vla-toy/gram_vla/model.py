@@ -76,6 +76,7 @@ class TinyVLA(nn.Module):
         bin_low: float = -1.0,
         bin_high: float = 1.0,
         n_instr: int = 2,
+        legacy_rank2_code_scale: bool = False,
     ):
         super().__init__()
         if head not in {"A", "B", "C", "R", "S", "L", "M", "P_perm"}:
@@ -122,7 +123,11 @@ class TinyVLA(nn.Module):
         # An even Fourier rank is exactly K = r/2 harmonics, so the logits are
         # a trigonometric polynomial of degree K. Rank 6 stays the three-harmonic
         # v1 code. Odd ranks keep that three-harmonic table and slice it.
-        if head in {"B", "C", "R", "S", "P_perm"} and rank % 2 == 0:
+        if head == "C" and rank == 2 and legacy_rank2_code_scale:
+            # The matched experiment normalized all three harmonics before
+            # taking the first pair of columns.
+            n_harmonics = 3
+        elif head in {"B", "C", "R", "S", "P_perm"} and rank % 2 == 0:
             n_harmonics = rank // 2
         else:
             n_harmonics = 3
@@ -320,6 +325,7 @@ def build_model(cfg: dict, seed: int) -> TinyVLA:
         bin_low=float(cfg["bin_low"]),
         bin_high=float(cfg["bin_high"]),
         n_instr=int(cfg.get("n_instr", 2)),
+        legacy_rank2_code_scale=bool(cfg.get("legacy_rank2_code_scale", False)),
     )
     model.float()
     return model

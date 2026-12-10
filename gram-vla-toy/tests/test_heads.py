@@ -1,10 +1,15 @@
 """Capacity, Gram and locality of the smooth and permuted heads."""
 
+import json
+from pathlib import Path
+
 import torch
 
+from gram_vla.evaluate import load_checkpoint
 from gram_vla.expressivity import fit_floor
-from gram_vla.model import TinyVLA, fourier_codes, locality_stats
+from gram_vla.model import TinyVLA, build_model, fourier_codes, locality_stats
 from gram_vla.data import bin_centers
+from gram_vla.train import load_config
 
 
 def _build(head: str, seed: int = 0, width: int = 32) -> TinyVLA:
@@ -22,6 +27,24 @@ def _build(head: str, seed: int = 0, width: int = 32) -> TinyVLA:
 
 def _trainable(model: TinyVLA) -> int:
     return sum(param.numel() for param in model.parameters() if param.requires_grad)
+
+
+def test_matched_rank_two_preserves_the_historical_fourier_scale(tmp_path):
+    config_path = Path(__file__).resolve().parents[1] / "configs" / "v2_matched.toml"
+    cfg = {**load_config(config_path), "rank": 2}
+    historical = build_model(cfg, seed=cfg["seed"])
+    expected = fourier_codes(historical.centers, n_harmonics=3)[:, :2]
+    assert torch.equal(historical.factor_codes()[0], expected)
+
+    # Older config.json files did not record the normalization setting.
+    cfg.pop("legacy_rank2_code_scale")
+    current = build_model(cfg, seed=cfg["seed"])
+    assert current.psi.shape == (33, 2)
+    assert torch.allclose(current.psi.norm(dim=1), torch.ones(33))
+    (tmp_path / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    torch.save(historical.state_dict(), tmp_path / "checkpoint.pt")
+    restored, _ = load_checkpoint(tmp_path, torch.device("cpu"))
+    assert torch.equal(restored.factor_codes()[0], expected)
 
 
 def test_paired_heads_share_trunk_capacity_and_basis():

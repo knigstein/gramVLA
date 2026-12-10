@@ -390,36 +390,10 @@ def _sensitivity(model: TinyVLA, hidden: Tensor) -> tuple[Tensor, Tensor, Tensor
 
 
 def load_frozen(run_dir: Path, device: torch.device, weights: Path | None = None) -> tuple[TinyVLA, dict]:
-    """Load a checkpoint, keeping the Fourier table that was actually saved.
-
-    Rank 2 runs were written when ``psi`` was still the full three-harmonic
-    table of shape ``(33, 6)``. The head used ``psi[:, :rank]``. A model built
-    today allocates ``(33, 2)`` for rank 2, so the buffer is resized to the
-    stored table before ``load_state_dict``. Rank 6 is unchanged.
-    """
-    import json
-
-    from .model import build_model
-
-    cfg = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+    """Load a frozen checkpoint for the paired-coordinate experiment."""
+    model, cfg = load_checkpoint(run_dir, device, weights)
     if cfg.get("task_mode") == "axes":
         raise RuntimeError("axis-task checkpoints are outside this block")
-    model = build_model(cfg, seed=int(cfg["seed"]))
-    model.float()
-    path = weights if weights is not None else run_dir / "checkpoint.pt"
-    try:
-        state = torch.load(path, map_location="cpu", weights_only=True)
-    except TypeError:
-        state = torch.load(path, map_location="cpu")
-    if "psi" in state and tuple(state["psi"].shape) != tuple(model.psi.shape):
-        if int(state["psi"].shape[0]) != int(model.psi.shape[0]) or int(state["psi"].shape[1]) < int(model.rank):
-            raise RuntimeError(f"checkpoint psi {tuple(state['psi'].shape)} cannot serve rank {model.rank}")
-        model.register_buffer("psi", state["psi"].detach().to(dtype=model.psi.dtype).contiguous())
-    model.load_state_dict(state)
-    model.to(device)
-    model.eval()
-    for param in model.parameters():
-        param.requires_grad_(False)
     return model, cfg
 
 

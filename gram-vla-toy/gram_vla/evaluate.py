@@ -724,6 +724,13 @@ def load_checkpoint(
         state = torch.load(path, map_location="cpu", weights_only=True)
     except TypeError:
         state = torch.load(path, map_location="cpu")
+    # Historical checkpoints stored the full Fourier table. The saved rows
+    # and their scaling take precedence over the constructor's defaults.
+    if isinstance(model, TinyVLA) and "psi" in state and state["psi"].shape != model.psi.shape:
+        saved_psi = state["psi"]
+        if saved_psi.ndim != 2 or saved_psi.shape[0] != model.psi.shape[0] or saved_psi.shape[1] < model.rank:
+            raise RuntimeError(f"checkpoint psi {tuple(saved_psi.shape)} cannot serve rank {model.rank}")
+        model.register_buffer("psi", saved_psi.detach().to(dtype=model.psi.dtype).contiguous())
     model.load_state_dict(state)
     model.to(device)
     model.eval()

@@ -46,11 +46,19 @@ models/
 *.safetensors
 *.log
 
-# Drafts and generated explainers. Reports in the repo root stay tracked.
-/plan.md
-/gram-vla-libero-local-cursor-plan.md
-/gram_vla_explainer.pdf
-/gram_vla_explainer_v2.pdf
+# Local archive of manuscript drafts, exploratory notes and backups
+/.local-archive/
+
+# LaTeX scratch files. Keep paper/main.pdf and paper/figures/*.pdf.
+/paper/*.aux
+/paper/*.bbl
+/paper/*.blg
+/paper/*.fdb_latexmk
+/paper/*.fls
+/paper/*.out
+/paper/*.xdv
+/paper/*.synctex.gz
+/paper/generated_figures/
 
 # Temporary editor and operating-system files
 *.tmp
