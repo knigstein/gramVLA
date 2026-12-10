@@ -51,3 +51,9 @@ models/
 /gram-vla-libero-local-cursor-plan.md
 /gram_vla_explainer.pdf
 /gram_vla_explainer_v2.pdf
+
+# Temporary editor and operating-system files
+*.tmp
+*.bak
+*~
+Thumbs.db
