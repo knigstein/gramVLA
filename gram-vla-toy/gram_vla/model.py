@@ -1,15 +1,17 @@
 """Tiny bidirectional transformer and the motor heads.
 
-A is dense. B and C keep a fixed rank-r code, permuted or smooth. R and S are
-the learnable rank-r heads: same axial projections, trainable bin codes, with
-random or smooth initialization. R and S are one function class. C is the
-frozen smooth point inside it.
+A is dense. B and C keep a fixed rank-r code, permuted or smooth. P_perm is C
+with one fixed shuffle of the bin rows. R and S are the learnable rank-r
+heads: same axial projections, trainable bin codes, with random or smooth
+initialization. R and S are one function class. C is the frozen smooth point
+inside it.
 """
 
 from __future__ import annotations
 
 import math
 
+import numpy as np
 import torch
 from torch import Tensor, nn
 
@@ -50,6 +52,9 @@ class TinyVLA(nn.Module):
     - C, smooth: ``z = Ψ_r P^T h``. ``Ψ_r`` is the first ``r`` Fourier columns
       and ``P`` is a fixed orthonormal map.
     - B, permuted: the same factorization with the bin rows reordered.
+    - P_perm, frozen row shuffle: ``z = Q Ψ_r P^T h``. ``Q`` is one permutation
+      of the 33 bin rows, drawn from ``numpy`` ``default_rng(1000 + seed)``.
+      ``P`` and the trunk match C. Nothing in the head is trained.
     - S, learnable, smooth init: ``z = C P^T h`` with ``C`` trained from ``Ψ_r``.
     - R, learnable, random init: the same trainable ``C``, drawn as random
       unit-norm rows.
@@ -73,7 +78,7 @@ class TinyVLA(nn.Module):
         n_instr: int = 2,
     ):
         super().__init__()
-        if head not in {"A", "B", "C", "R", "S", "L", "M"}:
+        if head not in {"A", "B", "C", "R", "S", "L", "M", "P_perm"}:
             raise ValueError(f"unknown head {head!r}")
         if head == "L":
             if rank < 1 or rank > width:
@@ -117,7 +122,7 @@ class TinyVLA(nn.Module):
         # An even Fourier rank is exactly K = r/2 harmonics, so the logits are
         # a trigonometric polynomial of degree K. Rank 6 stays the three-harmonic
         # v1 code. Odd ranks keep that three-harmonic table and slice it.
-        if head in {"B", "C", "R", "S"} and rank % 2 == 0:
+        if head in {"B", "C", "R", "S", "P_perm"} and rank % 2 == 0:
             n_harmonics = rank // 2
         else:
             n_harmonics = 3
@@ -129,6 +134,9 @@ class TinyVLA(nn.Module):
         self.register_buffer("P_x", basis_x)
         self.register_buffer("P_y", basis_y)
         self.register_buffer("perm", perm)
+        if head == "P_perm":
+            # Numpy RNG, not the trunk generator: P_x and P_y stay identical to C.
+            self.register_buffer("row_perm", fixed_row_permutation(n_bins, seed))
         if head in {"R", "S"}:
             codes = _initial_codes(psi[:, :rank], head, seed)
             self.codes = nn.Parameter(codes)
@@ -190,6 +198,8 @@ class TinyVLA(nn.Module):
         codes = self.psi[:, : self.rank]
         if self.head_type == "B":
             codes = codes[self.perm]
+        elif self.head_type == "P_perm":
+            codes = codes[self.row_perm]
         return torch.stack((codes, codes), dim=0)
 
     def logit_maps(self) -> tuple[Tensor, Tensor]:
@@ -242,6 +252,9 @@ class TinyVLA(nn.Module):
             return None
         if self.head_type == "B":
             codes = self.psi[:, : self.rank][self.perm]
+            return codes @ codes.T
+        if self.head_type == "P_perm":
+            codes = self.psi[:, : self.rank][self.row_perm]
             return codes @ codes.T
         codes = self.psi[:, : self.rank]
         return codes @ codes.T
@@ -310,6 +323,23 @@ def build_model(cfg: dict, seed: int) -> TinyVLA:
     )
     model.float()
     return model
+
+
+def fixed_row_permutation(n_bins: int, seed: int) -> Tensor:
+    """One shuffle of the bin rows. ``numpy`` ``default_rng(1000 + seed)``."""
+    rng = np.random.default_rng(1000 + int(seed))
+    order = rng.permutation(int(n_bins))
+    return torch.tensor(np.asarray(order), dtype=torch.long)
+
+
+def adjacent_row_cosine(rows: Tensor) -> float:
+    """Mean cosine of consecutive rows, ``mean_{b=1..n-1} cos(w_b, w_{b+1})``."""
+    matrix = rows.detach().to(dtype=torch.float64)
+    if matrix.ndim != 2 or matrix.shape[0] < 2:
+        raise ValueError("adjacent cosine needs at least two rows")
+    norms = matrix.norm(dim=-1).clamp_min(1e-12)
+    unit = matrix / norms.unsqueeze(-1)
+    return float((unit[:-1] * unit[1:]).sum(dim=-1).mean())
 
 
 def _initial_codes(smooth: Tensor, head: str, seed: int) -> Tensor:

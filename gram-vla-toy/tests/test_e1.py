@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 import torch
 
 from gram_vla.diagnose import matched_transport_one
@@ -42,7 +43,7 @@ def test_v2_pair_replays_the_recorded_gain():
     weights_c = path_c / "checkpoints" / "step_01500.pt"
     weights_a = path_a / "checkpoints" / "step_03750.pt"
     if not weights_c.exists() or not weights_a.exists():
-        return
+        pytest.skip("requires the recorded run and its checkpoints")
     from gram_vla.diagnose import _bundles_from
     from gram_vla.evaluate import load_checkpoint, select_scene_ids
 

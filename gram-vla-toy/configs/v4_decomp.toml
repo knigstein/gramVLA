@@ -1,0 +1,35 @@
+# Post-hoc Block 1. Reads frozen checkpoints only.
+# Writes runs/v4/decomp/ and does not train.
+
+device = "cpu"
+torch_num_threads = 4
+batch_size = 32
+transport_eps = 0.03
+n_transport_scenes = 128
+scene_seed = 0
+match_val_tolerance = 0.05
+signal_rms_floor = 1.0e-4
+rms_ratio_low = 0.8
+rms_ratio_high = 1.25
+gain_threshold = 0.15
+seeds_required = 8
+width = 64
+steps = 5000
+identity_atol = 1.0e-5
+fd_atol = 5.0e-3
+reproduction_atol = 1.0e-4
+
+runs_root = "runs"
+out_dir = "runs/v4/decomp"
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+# reference, candidate, rank. A and C live in runs/v2/matched.
+# R and L live in runs/v3/matched_rank.
+comparisons = [
+  ["A", "C", 2],
+  ["A", "C", 6],
+  ["R", "C", 6],
+  ["L", "C", 6],
+  ["A", "R", 6],
+  ["A", "L", 6],
+]

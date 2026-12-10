@@ -537,7 +537,7 @@ def main(argv: list[str] | None = None) -> None:
         cfg["runs_dir"] = args.runs_dir
     heads = _selected_heads(cfg, args.head)
     for head in heads:
-        if head not in {"A", "B", "C", "R", "S", "L", "M"}:
+        if head not in {"A", "B", "C", "R", "S", "L", "M", "P_perm"}:
             raise ValueError(f"unknown head {head!r}")
     multi = len(heads) > 1 and os.environ.get("GRAM_VLA_CHILD") != "1"
     if multi:
