@@ -1,12 +1,12 @@
-# Воспроизведение Gram-VLA
+# Reproducing Gram-VLA
 
-[К README](../README.md) · [Статья](../paper/main.pdf)
+[Back to the README](../README.md) · [Paper](../paper/main.pdf)
 
-## Окружение
+## Environment
 
-Пакет поддерживает Python 3.11 и новее. Архивные измерения получены на CPU в FP32 с Python 3.12, PyTorch 2.15.0, NumPy 2.5.5 и четырьмя потоками. Зависимости перечислены в [pyproject.toml](../gram-vla-toy/pyproject.toml).
+The package supports Python 3.11 and later. The archived measurements were collected on CPU in FP32 with Python 3.12, PyTorch 2.15.0, NumPy 2.5.5, and four threads. See [pyproject.toml](../gram-vla-toy/pyproject.toml) for the dependencies.
 
-Проведите полный прогон в свежей копии репозитория. Команды ниже пишут в фиксированные каталоги `runs/`. Для быстрой проверки достаточно короткого прогона из [README](../README.md#быстрый-запуск).
+Use a fresh checkout for a full reproduction. The commands below write to fixed directories under `runs/`. For a quick check, use the smoke run in the [README](../README.md#quick-start).
 
 ```bash
 cd gram-vla-toy
@@ -17,11 +17,11 @@ export OMP_NUM_THREADS=4
 python -m pytest -q -rs
 ```
 
-На чистой копии часть тестов пропускается до появления экспериментальных весов, сводки Блока 1 и таблиц LIBERO-Object. Причины пропусков выводит ключ `-rs`.
+In a clean checkout, some tests are skipped until the recorded checkpoints, Block 1 summary, and LIBERO-Object tables are available. Pass `-rs` to show the reasons for skips.
 
-## Основные эксперименты
+## Main experiments
 
-Команды выполняются из `gram-vla-toy/`. Цикл рассчитан на Bash. В каждом запуске 5000 шагов обучения и сохранение чекпойнта каждые 250 шагов. Конфигурации v2 и v3 обучают A/C и R/L соответственно, а код сравнения v3 переиспользует чекпойнты A и C из v2.
+Run the commands from `gram-vla-toy/` in Bash. Each run trains for 5,000 steps and saves a checkpoint every 250 steps. The v2 configuration trains A and C, and the v3 configuration trains R and L. The v3 comparison reuses the A and C checkpoints from v2.
 
 ```bash
 (
@@ -50,39 +50,39 @@ python -m pytest -q -rs
 )
 ```
 
-В [конфигурации v2](../gram-vla-toy/configs/v2_matched.toml) включён `legacy_rank2_code_scale`. Для C ранга 2 нормируется полная таблица трёх гармоник, затем берутся первые два столбца. При чтении исторических чекпойнтов загрузчик использует сохранённую в них таблицу.
+The [v2 configuration](../gram-vla-toy/configs/v2_matched.toml) enables `legacy_rank2_code_scale`. For rank-2 C, the model normalizes the full three-harmonic table and uses its first two columns. When loading historical checkpoints, the loader uses the table stored in each checkpoint.
 
-| Этап | Основной локальный результат в `gram-vla-toy/` |
+| Stage | Main local output under `gram-vla-toy/` |
 |---|---|
-| Сопоставление v2 | `runs/v2/matched/comparison/matched.json` |
-| Сопоставление v3 | `runs/v3/matched_rank/comparison/e1.json` |
-| Блок 1 · разложение ошибки | `runs/v4/decomp/block1_decomp.json` |
-| Блок 2 · голова S и стресс-тесты | `runs/v4/block2/block2_results.json` |
-| Дополнительные контроли | `runs/v5_tier1_controls/tier1_results.json` |
+| v2 matching | `runs/v2/matched/comparison/matched.json` |
+| v3 matching | `runs/v3/matched_rank/comparison/e1.json` |
+| Block 1 · error decomposition | `runs/v4/decomp/block1_decomp.json` |
+| Block 2 · head S and stress tests | `runs/v4/block2/block2_results.json` |
+| Additional controls | `runs/v5_tier1_controls/tier1_results.json` |
 
-Сравните новые отчёты с [архивными сводками](../README.md#результаты). Время работы и число пропущенных тестов зависят от окружения.
+Compare the new reports with the [archived summaries](../README.md#results). Runtime and the number of skipped tests depend on the environment.
 
-## Сборка статьи
+## Building the paper
 
-Понадобится TeX Live с XeLaTeX, BibTeX, `latexmk` и шрифтами Libertinus и CMU. Из корня репозитория:
+Install TeX Live with XeLaTeX, BibTeX, `latexmk`, and the Libertinus and CMU fonts. Run this command from the repository root.
 
 ```bash
 (cd paper && latexmk -xelatex -interaction=nonstopmode -halt-on-error -outdir=build main.tex)
 ```
 
-В этой команде результат записывается в `paper/build/main.pdf`. В репозитории публикуется [paper/main.pdf](../paper/main.pdf), а оригиналы рисунков лежат в [paper/figures/](../paper/figures/).
+The command writes to `paper/build/main.pdf`. The repository contains [the published PDF](../paper/main.pdf) and the [original figures](../paper/figures/).
 
-После трёх серий анализа можно построить альтернативные графики из полных JSON. Скрипт сохраняет их отдельно от рисунков статьи. Из корня репозитория:
+After running all three analysis series, you can plot alternative figures from the full JSON outputs. The script writes them separately from the paper figures. Run this command from the repository root.
 
 ```bash
 gram-vla-toy/.venv/bin/python paper/plot_figures.py
 ```
 
-Альтернативные графики появятся в `paper/generated_figures/`. Для архива исходников arXiv берутся `paper/main.tex`, `paper/references.bib` и содержимое `paper/figures/`. В архиве `main.tex` и `references.bib` должны лежать на верхнем уровне, рисунки — в каталоге `figures/`. Выберите XeLaTeX. Для подачи русской рукописи требуется полная английская версия первой в общем документе. [Правила загрузки исходников](https://info.arxiv.org/help/submit_tex.html) · [Правила для неанглоязычных работ](https://info.arxiv.org/help/faq/multilang.html)
+The alternative figures appear in `paper/generated_figures/`. For the arXiv source archive, include `paper/main.tex`, `paper/references.bib`, and the contents of `paper/figures/`. Put `main.tex` and `references.bib` at the archive root and the figures under `figures/`. Select XeLaTeX. For a Russian-language submission, place the complete English version first in the combined manuscript. [TeX submission guidelines](https://info.arxiv.org/help/submit_tex.html) · [Guidelines for non-English submissions](https://info.arxiv.org/help/faq/multilang.html)
 
-## Дополнительный тест LIBERO-Object
+## Optional LIBERO-Object test
 
-Этот тест относится к RGB-пилоту. Скачайте только метаданные и таблицы кадров на ревизии, указанной в [конфигурации](../gram-vla-toy/configs/libero_rgb_pilot.toml). Выполните из `gram-vla-toy/` в Bash:
+This test covers the RGB pilot. Download only the metadata and frame tables at the revision pinned in the [configuration](../gram-vla-toy/configs/libero_rgb_pilot.toml). Run the following from `gram-vla-toy/` in Bash.
 
 ```bash
 (

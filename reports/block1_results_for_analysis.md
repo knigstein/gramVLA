@@ -1,49 +1,49 @@
-# Блок 1. Разложение ошибки прогноза среднего якобиана
+# Block 1. Decomposing mean-Jacobian prediction error
 
-Пост-хок расчёт на замороженных чекпойнтах. Обучение не запускалось. `runs/v0`, `runs/v1`, `runs/v2` и `runs/v3` не перезаписывались. Новые файлы лежат в `runs/v4/decomp/`.
+This post-hoc analysis used frozen checkpoints and ran without training. It wrote new files to `runs/v4/decomp/` and preserved `runs/v0`, `runs/v1`, `runs/v2`, and `runs/v3`.
 
-## 1. Контракт N(u), W_eff и s_pred
+## 1. Definitions of N(u), W_eff, and s_pred
 
-Финальная нормировка перед головой — тождественная: `N(u) = u`. У неё нет `eps` и нет обучаемого усиления Γ. Внутри каждого блока стоит `LayerNorm` с `eps = 1e-05` и `elementwise_affine = True` (обучаемые γ и β, размер 64). Это pre-norm остаточного блока: LayerNorm входит в отображение `h_2 → u` и поэтому в `J`, а не в отдельный множитель `DN(u)` перед головой.
+The final normalization before the head is the identity, `N(u) = u`, and has neither an `eps` nor a learned gain Γ. Each block contains a `LayerNorm` with `eps = 1e-05` and `elementwise_affine = True` (learned γ and β of size 64). This pre-normalization belongs to the residual block, so it contributes to the map `h_2 → u` and its Jacobian `J`. The separate factor `DN(u)` before the head is the identity.
 
-Следствие цепного правила при `DN = I`:
+The chain rule with `DN = I` gives the following.
 
 - `D(δ) = ⟨Jᵀ y, δ⟩`
 - `D_hat(δ) = ⟨J_barᵀ y, δ⟩`
 - `E_fluct(δ) = ⟨(J − J_bar)ᵀ y, δ⟩`
 - `E_rad(δ) = 0`
-- тождество `D = D_hat + E_fluct + E_rad` выполняется алгебраически
+- The identity `D = D_hat + E_fluct + E_rad` holds algebraically.
 
-`J = ∂u / ∂h_2` в позиции токена инструкции, `u` — финальное состояние ствола. `J_bar` — среднее `J` по всей калибровочной выборке (оба инструкционных токена, float64). `δ = unit(h_2(B) − h_2(A))` на тех же 128 тестовых сценах, что в `matched.py`. `y = W_effᵀ (p ⊙ (c − â))`, отдельно по осям x и y.
+`J = ∂u / ∂h_2` at the instruction token, where `u` is the final trunk state. `J_bar` is the float64 mean of `J` over the entire calibration set, including both instruction tokens. The analysis uses `δ = unit(h_2(B) − h_2(A))` on the same 128 test scenes as `matched.py`. Compute `y = W_effᵀ (p ⊙ (c − â))` separately for the x and y axes.
 
-Эффективные матрицы логитов `z = W u`:
+The effective logit matrices in `z = W u` are listed below.
 
-| Голова | `W_eff` | Что обучается |
+| Head | `W_eff` | Trainable parameters |
 | :-- | :-- | :-- |
-| A | `W_x`, `W_y` размера 33×64, без bias | все строки независимо |
-| C | `Ψ_{:,:r} Pᵀ`, одна и та же на обеих осях | ничего в голове; `P` фиксирован и ортонормирован |
-| R | `C_a P_aᵀ`, `C` размера 2×33×r | коды бинов; `P` фиксирован |
-| L | `U_x V_xᵀ`, `U_y V_yᵀ` | оба фактора, ранг не выше r |
+| A | 33×64 matrices `W_x` and `W_y`, with no bias terms | All rows independently |
+| C | `Ψ_{:,:r} Pᵀ`, shared across both axes | None. `P` is fixed and orthonormal. |
+| R | `C_a P_aᵀ`, with `C` of shape 2×33×r | Bin codes. `P` is fixed. |
+| L | `U_x V_xᵀ`, `U_y V_yᵀ` | Both factors, with rank at most r |
 
-Чекпойнты C при r=2 хранят буфер `psi` размера 33×6: это три гармоники, нормированные по бину вместе. В логиты входят первые r столбцов этой таблицы. Отдельно построенный одногармонический код другой.
+Rank-2 C checkpoints store a 33×6 `psi` buffer containing three harmonics normalized jointly within each bin. The logits use the first r columns of that table. Constructing a single-harmonic code separately gives different values.
 
-Штатный `s_pred` в `evaluate.py` — это не отдельная пост-норм линза. `estimate_transport` усредняет по калибровке строки `W J` (float32), а `predict_per_example` сворачивает их с тем же весом `p ⊙ (c − â)` и с `δ`. Для линейной по `u` головы это `⟨J_codeᵀ y, δ⟩`, где `J_code` — якобиан, неявно усреднённый внутри накопления `W J`. `D_hat` использует явное float64-среднее самого `J`. Максимальный зазор `|s_pred − D_hat|` по всем пробам: `1.81e-07`. Максимальный зазор `|W J_bar − rows_bar|`: `6.09e-07`. Пост-норм якобиан `J_tilde = ∂N(u)/∂h` совпадает с `J`, потому что `N = Id`. Отдельной пост-норм колонки поэтому нет: числа pre-norm и post-norm одни и те же.
+The standard `s_pred` in `evaluate.py` comes from `estimate_transport`, which averages the rows of `W J` over calibration examples in float32. `predict_per_example` contracts those rows with the same weights `p ⊙ (c − â)` and with `δ`. For a head linear in `u`, this gives `⟨J_codeᵀ y, δ⟩`, where averaging `W J` implicitly averages the Jacobian `J_code`. `D_hat` explicitly averages `J` in float64. Across all probes, the maximum `|s_pred − D_hat|` is `1.81e-07`, and the maximum `|W J_bar − rows_bar|` is `6.09e-07`. Since `N = Id`, the post-normalization Jacobian `J_tilde = ∂N(u)/∂h` equals `J`. One column therefore covers both pre- and post-normalization values.
 
-Формула RMSNorm из постановки (`D_hat + E_fluct + E_rad` с `c_rad` и `1/r`) к этой модели не применяется: делить на `rms(u)` или вычитать радиальный проектор значило бы добавить нормировку, которой в `model.py` нет. `rms(u)`, `sd_p(a)`, `||y||` и доля `|⟨u_hat, y⟩| / ||y||` ниже — описания масштаба, не члены разложения.
+The RMSNorm formula from the analysis setup (`D_hat + E_fluct + E_rad` with `c_rad` and `1/r`) would divide by `rms(u)` and subtract a radial projection. The model in `model.py` uses identity normalization. The quantities `rms(u)`, `sd_p(a)`, `||y||`, and `|⟨u_hat, y⟩| / ||y||` below describe scale independently of the decomposition.
 
-## 2. Проверки
+## 2. Checks
 
-- Воспроизведение шести медианных выигрышей против `matched.json` и `e1.json`: максимальный зазор по паре `0.000`, по сиду `0.000`, по сводной медиане `0.000`. Порог `1e-4` выдержан: `True`.
-- Максимум `|D − (D_hat + E_fluct + E_rad)|` = `1.67e-15` (порог `1e-5`).
-- Максимум `|D − FD(ε=0.03)|` = `1.64e-04` (порог `5e-3`).
+- Reproduction of six median gains from `matched.json` and `e1.json` passed the `1e-4` tolerance (`True`). The maximum difference was `0.000` at the pair, seed, and aggregate median levels.
+- Maximum `|D − (D_hat + E_fluct + E_rad)|` = `1.67e-15` (threshold `1e-5`).
+- Maximum `|D − FD(ε=0.03)|` = `1.64e-04` (threshold `5e-3`).
 - Pytest: 64 passed, 1 skipped in 3.54s.
-- Голова S: Сетки шага 250 для головы S нет. runs/v1 хранит только лучший checkpoint.pt (40 каталогов S, 1000 шагов, val_every 100, checkpoint_every не задан). В runs/v2 и runs/v3 каталогов S нет. Сопоставимое сравнение S нужно дообучать; это обучение не запускалось.
+- Head S has no checkpoints at 250-step intervals. `runs/v1` stores only the best `checkpoint.pt` per run (40 S directories, 1,000 steps, `val_every` of 100, and `checkpoint_every` unset). `runs/v2` and `runs/v3` contain no S directories. A matched comparison would require additional training, which was outside this run.
 
-Агрегация совпадает с `matched.py`: внутри сида медиана по сопоставимым парам (допуск validation MAE 5%, обе руки не weak при RMS сигнала `1e-4`), затем медиана, IQR и min–max по сидам. Выигрыш `(rel_ref − rel_cand) / rel_ref`, где `rel` — штатный stacked L2 `||FD − s_pred|| / ||FD||`. Победа — строгое уменьшение метрики у кандидата.
+Aggregation follows `matched.py`. First take the median across matched pairs within each seed (5% validation MAE tolerance and a signal RMS of at least `1e-4` for both arms). Then compute the median, IQR, and min–max across seeds. The gain is `(rel_ref − rel_cand) / rel_ref`, where `rel` is the standard stacked L2 error `||FD − s_pred|| / ||FD||`. A win requires a strictly lower error for the candidate.
 
-## 3. Сопоставимые пары
+## 3. Matched pairs
 
-| Пара | Сиды с парой | Побед | Медиана | IQR | min–max | val MAE ref | val MAE cand | RMS 0.8–1.25: сиды, победы, медиана |
+| Pair | Seeds with a pair | Wins | Median | IQR | min–max | val MAE ref | val MAE cand | RMS 0.8–1.25 (seeds, wins, median) |
 | :-- | --: | --: | --: | :-- | :-- | --: | --: | :-- |
 | A→C (r=2) | 10/10 | 10/10 | 0.5470 | 0.5204–0.5749 | 0.2706–0.5999 | 0.0108 | 0.0108 | 6/10, 6/10, 0.5290 |
 | A→C (r=6) | 10/10 | 10/10 | 0.3544 | 0.3202–0.3852 | 0.2251–0.4080 | 0.0094 | 0.0092 | 6/10, 6/10, 0.3491 |
@@ -52,13 +52,13 @@
 | A→R (r=6) | 10/10 | 0/10 | -0.1297 | -0.1695–-0.0797 | -0.4113–-0.0331 | 0.0109 | 0.0109 | 8/10, 0/10, -0.1504 |
 | A→L (r=6) | 10/10 | 1/10 | -0.2045 | -0.2994–-0.1212 | -0.4004–0.0279 | 0.0109 | 0.0110 | 7/10, 1/10, -0.1206 |
 
-IQR и min–max относятся к десяти сидовым медианам. val MAE — медиана сидовых медиан validation MAE сопоставимых чекпойнтов. Срез RMS считает сид только если у него есть пара с `rms_cand / rms_ref` в `[0.8, 1.25]`; победа в срезе — положительная сидовая медиана на этих парах.
+IQR and min–max summarize the ten per-seed medians. Validation MAE is the median across seeds of the per-seed median validation MAE for matched checkpoints. The RMS slice includes a seed if at least one pair has `rms_cand / rms_ref` in `[0.8, 1.25]`. A win in this slice requires a positive per-seed median over those pairs.
 
-## 4. Разложение ошибки
+## 4. Error decomposition
 
-Каждая ячейка: медиана сидов (IQR, min–max). `rel_*` — stacked L2. `rel_total = ||D − D_hat|| / ||D||`, `rel_eval = ||D − s_pred|| / ||D||`, `rel_fluct = ||E_fluct|| / ||D||`, `rel_rad = ||E_rad|| / ||D||`. `shift` и `cov` — среднее по осям x и y норм из раздела про смещение. `rad_mean = ||E[rad_vec]|| = 0`.
+Each cell gives the median across seeds, with IQR and min–max in parentheses. The `rel_*` metrics use stacked L2 norms. `rel_total = ||D − D_hat|| / ||D||`, `rel_eval = ||D − s_pred|| / ||D||`, `rel_fluct = ||E_fluct|| / ||D||`, and `rel_rad = ||E_rad|| / ||D||`. `shift` and `cov` average the norms from the bias analysis across x and y. `rad_mean = ||E[rad_vec]|| = 0`.
 
-| Пара | Рука | rel_total | rel_eval | rel_fluct | rel_rad | cos(E_fluct, E_rad) | shift | cov | rad_mean |
+| Pair | Arm | rel_total | rel_eval | rel_fluct | rel_rad | cos(E_fluct, E_rad) | shift | cov | rad_mean |
 | :-- | :-- | --: | --: | --: | --: | --: | --: | --: | --: |
 | A→C (r=2) | A | 0.7949 (IQR 0.7700–0.8219, 0.7497–0.8664) | 0.7949 (IQR 0.7700–0.8219, 0.7497–0.8664) | 0.7949 (IQR 0.7700–0.8219, 0.7497–0.8664) | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) | — | 0.0003 (IQR 0.0001–0.0003, 9.03e-05–0.0005) | 0.0130 (IQR 0.0115–0.0147, 0.0081–0.0193) | 0 |
 | A→C (r=2) | C | 0.3618 (IQR 0.3471–0.3928, 0.2898–0.5573) | 0.3618 (IQR 0.3471–0.3928, 0.2898–0.5573) | 0.3618 (IQR 0.3471–0.3928, 0.2898–0.5573) | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) | — | 0.0017 (IQR 0.0009–0.0019, 0.0005–0.0046) | 0.0048 (IQR 0.0039–0.0056, 0.0030–0.0064) | 0 |
@@ -73,15 +73,15 @@ IQR и min–max относятся к десяти сидовым медиан�
 | A→L (r=6) | A | 0.7938 (IQR 0.7849–0.8257, 0.7497–0.8382) | 0.7938 (IQR 0.7849–0.8257, 0.7497–0.8382) | 0.7938 (IQR 0.7849–0.8257, 0.7497–0.8382) | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) | — | 0.0003 (IQR 0.0002–0.0003, 9.88e-05–0.0004) | 0.0125 (IQR 0.0109–0.0158, 0.0092–0.0192) | 0 |
 | A→L (r=6) | L | 0.9650 (IQR 0.8466–1.0582, 0.8079–1.0992) | 0.9650 (IQR 0.8466–1.0582, 0.8079–1.0992) | 0.9650 (IQR 0.8466–1.0582, 0.8079–1.0992) | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) | — | 0.0007 (IQR 0.0004–0.0008, 0.0003–0.0014) | 0.0125 (IQR 0.0111–0.0174, 0.0099–0.0223) | 0 |
 
-`cos` не определён: `E_rad` нулевой, и норма второго аргумента равна нулю. В таблице это «—». `rel_rad` и `rad_mean` нулевые по тождеству, не по оценке.
+The table uses “—” for undefined `cos`, since the second argument `E_rad` has zero norm. The identity gives exact zeros for `rel_rad` and `rad_mean`.
 
 ## 5. H1a, H1b, H1c
 
-Победа в этой секции — сидовая медиана кандидата строго меньше сидовой медианы опоры. Для H1b меньшая относительная дисперсия якобиана означает более стабильный ствол. Для H1a меньшее `align_fluct / align_mean` означает, что `y` слабее цепляет флуктуацию, чем средний транспорт. Пост-норм столбцы равны pre-norm, потому что `N = Id`.
+A win in this section requires the candidate’s per-seed median to be strictly lower than the reference’s. For H1b, lower relative Jacobian variance indicates a more stable trunk. For H1a, a smaller `align_fluct / align_mean` means that `y` aligns less with fluctuations relative to the mean transport. Post-normalization and pre-normalization columns agree because `N = Id`.
 
-### H1b. Дисперсия ствола
+### H1b. Trunk variance
 
-| Пара | Рука | trunk_frob_rel | trunk_dir_rel | Побед cand по Frob | Побед cand по dir |
+| Pair | Arm | trunk_frob_rel | trunk_dir_rel | Candidate wins (Frobenius) | Candidate wins (directional) |
 | :-- | :-- | --: | --: | --: | --: |
 | A→C (r=2) | A | 1.0656 (IQR 0.9914–1.1325, 0.9044–1.1733) | 0.8325 (IQR 0.8065–0.8400, 0.7913–0.8653) | — | — |
 | A→C (r=2) | C | 0.6635 (IQR 0.5978–0.7741, 0.5485–0.9931) | 0.6637 (IQR 0.6448–0.6784, 0.6180–0.7460) | 9/10 | 10/10 |
@@ -96,11 +96,11 @@ IQR и min–max относятся к десяти сидовым медиан�
 | A→L (r=6) | A | 1.0324 (IQR 0.9728–1.1408, 0.9217–1.1904) | 0.8313 (IQR 0.8072–0.8487, 0.7973–0.8611) | — | — |
 | A→L (r=6) | L | 0.8991 (IQR 0.8720–1.0240, 0.7061–1.2875) | 0.8679 (IQR 0.8555–0.8787, 0.8328–0.9341) | 7/10 | 2/10 |
 
-### H1a. Геометрия y
+### H1a. Geometry of y
 
-Энергия — доля `||v||²`, попавшая в топ-r правых сингулярных векторов `W`. Для C, R и L этот топ-r совпадает со всем строчным подпространством. Для A рядом в JSON лежит энергия полного численного строчного ранга. Ранг — participation ratio ковариации `{y}` по тестовым сценам, среднее осей.
+Energy is the fraction of `||v||²` projected onto the top r right singular vectors of `W`. For C, R, and L, these vectors span the full row space. For A, the JSON also gives the energy at full numerical row rank. Rank is the participation ratio of the covariance of `{y}` across test scenes, averaged across axes.
 
-| Пара | Рука | align_fluct | align_mean | align_fluct/align_mean | Побед по отношению | Ранг y | Энергия v_fluct | Энергия v_mean | Побед по энергии fluct |
+| Pair | Arm | align_fluct | align_mean | align_fluct/align_mean | Wins by ratio | Rank of y | Energy of v_fluct | Energy of v_mean | Wins by fluctuation energy |
 | :-- | :-- | --: | --: | --: | --: | --: | --: | --: | --: |
 | A→C (r=2) | A | 1.4885 (IQR 1.4366–1.6046, 1.2932–1.7475) | 0.7480 (IQR 0.7417–0.7718, 0.5873–0.8159) | 2.0293 (IQR 1.8857–2.1328, 1.7408–2.5893) | — | 13.1893 (IQR 12.9797–13.3735, 10.7253–13.6866) | 0.3895 (IQR 0.3552–0.3986, 0.3126–0.4255) | 0.4566 (IQR 0.4479–0.4643, 0.4044–0.4668) | — |
 | A→C (r=2) | C | 2.6583 (IQR 2.4659–3.0830, 2.3046–3.6112) | 4.6920 (IQR 4.6274–4.7273, 4.5224–4.7953) | 0.5620 (IQR 0.5251–0.6507, 0.4999–0.8434) | 10/10 | 1.4298 (IQR 1.4149–1.4346, 1.3786–1.4945) | 0.4502 (IQR 0.4413–0.4536, 0.4332–0.4625) | 0.4438 (IQR 0.4341–0.4508, 0.4304–0.4610) | 0/10 |
@@ -115,11 +115,11 @@ IQR и min–max относятся к десяти сидовым медиан�
 | A→L (r=6) | A | 1.4717 (IQR 1.3975–1.6083, 1.3265–1.7015) | 0.7422 (IQR 0.7202–0.7575, 0.6009–0.8426) | 2.0156 (IQR 1.9098–2.1529, 1.7408–2.5856) | — | 13.1105 (IQR 12.5594–13.3432, 11.4692–13.6005) | 0.4586 (IQR 0.4555–0.4616, 0.4400–0.4675) | 0.4708 (IQR 0.4661–0.4785, 0.4502–0.4798) | — |
 | A→L (r=6) | L | 2.0515 (IQR 1.9383–2.2502, 1.2423–2.4253) | 1.3983 (IQR 1.3081–1.4339, 0.9719–1.5330) | 1.5022 (IQR 1.3529–1.6936, 1.2794–2.0654) | 9/10 | 3.3690 (IQR 3.1678–3.9722, 3.0490–4.0460) | 0.4621 (IQR 0.4560–0.4633, 0.4532–0.4696) | 0.4237 (IQR 0.3906–0.4461, 0.3238–0.4556) | 4/10 |
 
-### H1c. Масштаб и радиальный член
+### H1c. Scale and radial term
 
-Медиана и CV считаются по сценам чекпойнта, затем медианой по парам сида и по сидам. В ячейке — сидовая сводка медианы; CV — сидовая сводка сценового CV.
+Compute the median and CV across scenes for each checkpoint, then take medians across pairs within each seed and across seeds. The table summarizes the scene-level medians and CVs after this aggregation.
 
-| Пара | Рука | rms(u) медиана | rms(u) CV | sd_p(a) медиана | sd_p(a) CV | ||y|| медиана | ||y|| CV | радиальная доля медиана | радиальная доля CV |
+| Pair | Arm | rms(u) median | rms(u) CV | sd_p(a) median | sd_p(a) CV | ||y|| median | ||y|| CV | Radial fraction median | Radial fraction CV |
 | :-- | :-- | --: | --: | --: | --: | --: | --: | --: | --: |
 | A→C (r=2) | A | 18.1720 (IQR 16.2729–19.1339, 15.0506–21.2505) | 0.1291 (IQR 0.1209–0.1335, 0.1007–0.1453) | 0.0331 (IQR 0.0307–0.0349, 0.0294–0.0360) | 0.3451 (IQR 0.2675–0.4119, 0.2320–0.4953) | 0.0090 (IQR 0.0085–0.0094, 0.0081–0.0096) | 0.2513 (IQR 0.2312–0.2858, 0.2182–0.3077) | 0.0048 (IQR 0.0044–0.0054, 0.0040–0.0059) | 0.6373 (IQR 0.6101–0.7414, 0.6075–0.8000) |
 | A→C (r=2) | C | 46.1075 (IQR 40.6010–53.6021, 32.7677–59.9649) | 0.1497 (IQR 0.1413–0.1537, 0.1357–0.1548) | 0.0434 (IQR 0.0402–0.0469, 0.0385–0.0520) | 0.0893 (IQR 0.0858–0.0927, 0.0846–0.1038) | 0.0026 (IQR 0.0022–0.0030, 0.0020–0.0038) | 0.1904 (IQR 0.1805–0.1970, 0.1791–0.2234) | 0.0002 (IQR 0.0001–0.0005, 1.31e-05–0.0008) | 0.7916 (IQR 0.7517–0.9491, 0.7000–4.6560) |
@@ -134,36 +134,36 @@ IQR и min–max относятся к десяти сидовым медиан�
 | A→L (r=6) | A | 17.6978 (IQR 16.3320–18.7903, 15.4610–20.3737) | 0.1252 (IQR 0.1219–0.1346, 0.0927–0.1524) | 0.0331 (IQR 0.0313–0.0348, 0.0290–0.0396) | 0.2890 (IQR 0.2522–0.3820, 0.2362–0.5393) | 0.0090 (IQR 0.0086–0.0096, 0.0080–0.0103) | 0.2504 (IQR 0.2317–0.2743, 0.1996–0.3183) | 0.0050 (IQR 0.0044–0.0056, 0.0037–0.0063) | 0.6328 (IQR 0.6260–0.6492, 0.5832–0.7390) |
 | A→L (r=6) | L | 9.3886 (IQR 7.7679–9.7921, 6.9522–12.4387) | 0.1614 (IQR 0.1405–0.1895, 0.1097–0.2560) | 0.0310 (IQR 0.0308–0.0324, 0.0304–0.0347) | 0.6626 (IQR 0.5491–0.7833, 0.5257–0.9682) | 0.0120 (IQR 0.0116–0.0122, 0.0112–0.0131) | 0.5667 (IQR 0.4375–0.6164, 0.4169–0.6837) | 0.0083 (IQR 0.0078–0.0099, 0.0069–0.0103) | 0.8433 (IQR 0.7600–0.9113, 0.6085–1.0836) |
 
-## 6. Факты
+## 6. Findings
 
-Правило словесного итога, зафиксированное до чтения знака: гипотеза получает поддержку на паре, если медиана кандидата лежит в предсказанную сторону и так же ведут себя не меньше 8 сидов из 10. Для H1b и для отношения align предсказанная сторона — меньшее значение у C, когда C является кандидатом. Пары A→R и A→L не содержат C; они не голосуют за H1a/H1b в пользу гладкой головы.
+The summary rule was set before inspecting the signs. A comparison supports a hypothesis if the candidate median moves in the predicted direction and at least 8 of 10 seeds agree. For H1b and the alignment ratio, the prediction is a lower value for C when C is the candidate. A→R and A→L lack C and do not count toward H1a or H1b as evidence for the smooth head.
 
-H1c. `E_rad = 0` и `rel_rad = 0` на всех чекпойнтах, `rad_mean = 0`. Радиальный член финальной нормировки не объясняет ни ошибку линзы, ни выигрыш C: такой нормировки перед головой нет. Различие `rms(u)`, `sd_p(a)` и `||y||` между руками, если оно есть в таблице, остаётся фактом о масштабе, но не членом разложения `D`.
+H1c. All checkpoints give `E_rad = 0`, `rel_rad = 0`, and `rad_mean = 0`. Since the normalization before the head is the identity, its radial term contributes zero to lens error and to C’s gain. Any differences in `rms(u)`, `sd_p(a)`, or `||y||` between arms describe scale independently of the `D` decomposition.
 
-H1b, пары, где кандидат — C. Поддержка требует и меньшую медиану, и 8/10 сидов.
-A→C (r=2), trunk_frob_rel: медиана C 0.6635 против 1.0656, C ниже в 9/10 сидах. Поддержка: да.
-A→C (r=2), trunk_dir_rel: медиана C 0.6637 против 0.8325, C ниже в 10/10 сидах. Поддержка: да.
-A→C (r=6), trunk_frob_rel: медиана C 0.7943 против 1.0566, C ниже в 10/10 сидах. Поддержка: да.
-A→C (r=6), trunk_dir_rel: медиана C 0.7074 против 0.8291, C ниже в 10/10 сидах. Поддержка: да.
-R→C (r=6), trunk_frob_rel: медиана C 0.8367 против 0.9499, C ниже в 9/10 сидах. Поддержка: да.
-R→C (r=6), trunk_dir_rel: медиана C 0.7086 против 0.8454, C ниже в 10/10 сидах. Поддержка: да.
-L→C (r=6), trunk_frob_rel: медиана C 0.8319 против 0.9222, C ниже в 9/10 сидах. Поддержка: да.
-L→C (r=6), trunk_dir_rel: медиана C 0.7189 против 0.8670, C ниже в 10/10 сидах. Поддержка: да.
+H1b comparisons with C as the candidate require both a lower median and agreement in at least 8 of 10 seeds.
+A→C (r=2), trunk_frob_rel had a median of 0.6635 for C versus 1.0656 for the reference. C was lower in 9/10 seeds, which supports the hypothesis.
+A→C (r=2), trunk_dir_rel had a median of 0.6637 for C versus 0.8325 for the reference. C was lower in 10/10 seeds, which supports the hypothesis.
+A→C (r=6), trunk_frob_rel had a median of 0.7943 for C versus 1.0566 for the reference. C was lower in 10/10 seeds, which supports the hypothesis.
+A→C (r=6), trunk_dir_rel had a median of 0.7074 for C versus 0.8291 for the reference. C was lower in 10/10 seeds, which supports the hypothesis.
+R→C (r=6), trunk_frob_rel had a median of 0.8367 for C versus 0.9499 for the reference. C was lower in 9/10 seeds, which supports the hypothesis.
+R→C (r=6), trunk_dir_rel had a median of 0.7086 for C versus 0.8454 for the reference. C was lower in 10/10 seeds, which supports the hypothesis.
+L→C (r=6), trunk_frob_rel had a median of 0.8319 for C versus 0.9222 for the reference. C was lower in 9/10 seeds, which supports the hypothesis.
+L→C (r=6), trunk_dir_rel had a median of 0.7189 for C versus 0.8670 for the reference. C was lower in 10/10 seeds, which supports the hypothesis.
 
-H1a. Поддержка — меньшее отношение align_fluct/align_mean у C при тех же 8/10. Participation rank вектора y у C, R и L не выше r по построению W_eff, поэтому меньший ранг C против A сам по себе не является эмпирическим результатом.
-A→C (r=2), align_ratio: медиана C 0.5620 против 2.0293, C ниже в 10/10 сидах. Поддержка: да.
-A→C (r=2), energy_fluct: медиана C 0.4502 против 0.3895, C ниже в 0/10 сидах. Поддержка: нет.
-A→C (r=6), align_ratio: медиана C 0.9609 против 2.0420, C ниже в 10/10 сидах. Поддержка: да.
-A→C (r=6), energy_fluct: медиана C 0.4642 против 0.4587, C ниже в 3/10 сидах. Поддержка: нет.
-R→C (r=6), align_ratio: медиана C 0.9705 против 1.7789, C ниже в 10/10 сидах. Поддержка: да.
-R→C (r=6), energy_fluct: медиана C 0.4631 против 0.4590, C ниже в 4/10 сидах. Поддержка: нет.
-L→C (r=6), align_ratio: медиана C 0.9621 против 1.5040, C ниже в 10/10 сидах. Поддержка: да.
-L→C (r=6), energy_fluct: медиана C 0.4622 против 0.4606, C ниже в 4/10 сидах. Поддержка: нет.
+H1a requires a lower `align_fluct/align_mean` for C under the same 8-of-10 rule. The construction of `W_eff` bounds the participation rank of y by r for C, R, and L, so the lower rank for C relative to A follows from the design.
+A→C (r=2), align_ratio had a median of 0.5620 for C versus 2.0293 for the reference. C was lower in 10/10 seeds, which supports the hypothesis.
+A→C (r=2), energy_fluct had a median of 0.4502 for C versus 0.3895 for the reference. C was lower in 0/10 seeds, which falls short of the support criterion.
+A→C (r=6), align_ratio had a median of 0.9609 for C versus 2.0420 for the reference. C was lower in 10/10 seeds, which supports the hypothesis.
+A→C (r=6), energy_fluct had a median of 0.4642 for C versus 0.4587 for the reference. C was lower in 3/10 seeds, which falls short of the support criterion.
+R→C (r=6), align_ratio had a median of 0.9705 for C versus 1.7789 for the reference. C was lower in 10/10 seeds, which supports the hypothesis.
+R→C (r=6), energy_fluct had a median of 0.4631 for C versus 0.4590 for the reference. C was lower in 4/10 seeds, which falls short of the support criterion.
+L→C (r=6), align_ratio had a median of 0.9621 for C versus 1.5040 for the reference. C was lower in 10/10 seeds, which supports the hypothesis.
+L→C (r=6), energy_fluct had a median of 0.4622 for C versus 0.4606 for the reference. C was lower in 4/10 seeds, which falls short of the support criterion.
 
-Контрольные пары A→R и A→L сравнивают плотную голову с низким рангом без гладкого базиса. Их выигрыш в таблице раздела 3 уже воспроизведён; механические метрики лежат в тех же таблицах и не переинтерпретируются как эффект C.
+The A→R and A→L controls compare a dense head with low-rank heads that lack a smooth basis. The gains in Section 3 reproduce the earlier results. The same tables include their mechanism metrics as control results.
 
-## 7. Аномалии по сидам
+## 7. Per-seed anomalies
 
-Проверки тождества и конечной разности на парах прошли. Единственный переворот знака сидовой медианы: A→L (r=6), сид 4, медианный выигрыш +0.0279 при групповой медиане −0.2045. Модуль меньше 0.05, остальные девять сидов этой пары отрицательные. На парах, где кандидат — C, все десять сидов имеют положительный выигрыш.
+The identity and finite-difference checks passed on the matched pairs. Only one per-seed median reversed sign. For A→L (r=6), seed 4 had a median gain of +0.0279 against a group median of −0.2045. Its magnitude is below 0.05, and the other nine seeds in this comparison were negative. All ten seeds had positive gains in each comparison with C as the candidate.
 
-Сырые числа по сидам, парам и осям — в `block1_decomp.json`.
+Raw values by seed, pair, and axis are in `block1_decomp.json`.

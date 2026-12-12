@@ -1,10 +1,10 @@
-# Gram-VLA, фиксированный батч на Kaggle
+# Gram-VLA fixed-batch overfitting on Kaggle
 
-Это не полный train. Один и тот же батч из 32 реальных кадров LIBERO-Object подаётся голове A и голове C-r6. Ствол и CNN инициализируются одним снимком весов и копируются в обе руки. Dataset MP4 не поворачивается. Метка схвата остаётся 0/1. Поворот камеры симулятора не подтверждён: поле `sim_camera_transform` пустое, rollout отсюда не запускается.
+Heads A and C-r6 train on the same fixed batch of 32 real LIBERO-Object frames. Both use copies of the same initial trunk and CNN weights. The dataset MP4 is used in its original orientation, and the gripper label remains binary (0/1). The simulator camera rotation is unverified, so `sim_camera_transform` is empty and the package does not run rollouts.
 
-Нужны только предустановленные `torch` и `numpy`. Пакеты не ставятся. Сеть не нужна.
+The package uses the preinstalled `torch` and `numpy` and runs offline without installing dependencies.
 
-Из корня пакета:
+Run these commands from the package root.
 
 ```bash
 python run_overfit.py inspect --batch data/smoke_batch.npz
@@ -13,12 +13,12 @@ python run_overfit.py train --batch data/smoke_batch.npz --head C --device cuda 
 python run_overfit.py verify --batch data/smoke_batch.npz --checkpoint runs/C/latest.pt --device cuda
 ```
 
-На CPU те же команды с `--device cpu`. Короткий прогон на 1–2 шага проверяет градиент и чекпойнт. Он не заменяет 400 шагов.
+For CPU runs, use `--device cpu` with the same commands. A one- or two-step smoke run checks the gradients and checkpoint. The full fixed-batch run uses 400 steps.
 
-Один шаг resume, отдельным процессом, из уже записанного `latest.pt`:
+Run one additional training step in a separate process, resuming from the saved `latest.pt`.
 
 ```bash
 python run_overfit.py train --batch data/smoke_batch.npz --head C --device cpu --steps 1 --seed 1 --out-dir runs/C-resume --resume runs/C/latest.pt
 ```
 
-`latest.pt` хранит `model`, `optimizer`, шаг, конфиг и проверку первого backward. Границы q01/q99 лежат в `data/action_stats.json` и посчитаны по всему train, не по этим 32 кадрам.
+`latest.pt` stores the `model`, `optimizer`, training step, configuration, and the result of the first backward-pass check. The q01/q99 bounds in `data/action_stats.json` are computed over the full training split.

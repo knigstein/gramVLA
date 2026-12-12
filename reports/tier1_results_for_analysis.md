@@ -1,54 +1,54 @@
-# Тир 1. Перестановка строк, дрейф кодов S, срез RMS
+# Tier 1. Row permutation, S code drift, and the RMS slice
 
-Новые чекпойнты и этот отчёт лежат в `runs/v5_tier1_controls`. `runs/v0`–`runs/v3`, `runs/v4/decomp` и `runs/v4/block2` не перезаписывались. Устройство: CPU, FP32, `OMP_NUM_THREADS=4`. `P_perm` обучена схемой `configs/v3_matched_rank.toml`: 5000 шагов, чекпойнт каждые 250, `data_seed=0`, те же сплиты (4096/512/128/512), AdamW, soft NLL, без штрафа Грама. Голова заморожена: те же `P_x`, `P_y` и `Ψ_6`, что у `C` при том же сиде; 33 строки `Ψ_6` переставлены один раз, `numpy` `default_rng(1000 + seed)`.
+The new checkpoints and report are in `runs/v5_tier1_controls`. The run preserved `runs/v0`–`runs/v3`, `runs/v4/decomp`, and `runs/v4/block2`. Training ran on CPU in FP32 with `OMP_NUM_THREADS=4`. `P_perm` followed `configs/v3_matched_rank.toml` for 5,000 steps with checkpoints every 250 steps, `data_seed=0`, the same splits (4096/512/128/512), AdamW, soft NLL, and no Gram penalty. The frozen head uses the same `P_x`, `P_y`, and `Ψ_6` as `C` for the same seed. The 33 rows of `Ψ_6` were permuted once with NumPy’s `default_rng(1000 + seed)`.
 
-Сопоставимая пара — ближайший чекпойнт референса по val MAE, допуск 5%, ничья оставляет более ранний шаг. Слабый сигнал (RMS конечной разности < 1e-4) в выигрыш не входит. Внутри сида берётся медиана по парам, затем медиана, IQR и min–max по 10 сидам. Выигрыш = (ошибка ref − ошибка cand) / ошибка ref. Победа — строгое уменьшение ошибки у кандидата.
+Match each candidate checkpoint to the reference checkpoint with the nearest validation MAE within 5%, breaking ties in favor of the earlier step. Exclude weak signals with finite-difference RMS below 1e-4. Take the median across pairs within each seed, then the median, IQR, and min–max across ten seeds. Gain is (reference error − candidate error) / reference error. A win requires a strictly lower candidate error.
 
-`rel_eval = ||D − s_pred|| / ||D||`. `rel_fd = ||FD − s_pred|| / ||FD||` — та величина, по которой Блок 1 сверялся с `matched.py`. Проба — `instr_swap` на слое l=2: `δ = unit(h_2(B) − h_2(A))` на токене 3, `J = ∂u/∂h_2`, `N(u) = u`. `J_bar` — float64-среднее по всей калибровке (256 строк, обе инструкции) и не видит тест. Чекпойнты `C` читаются из `runs/v2/matched`: `runs/v3/matched_rank` хранит `R` и `L` и переиспользует `A` и `C` оттуда. `S` читается из `runs/v4/block2/runs_s`.
+`rel_eval = ||D − s_pred|| / ||D||`. Block 1 used `rel_fd = ||FD − s_pred|| / ||FD||` for its comparison with `matched.py`. The probe is `instr_swap` at layer l=2, with `δ = unit(h_2(B) − h_2(A))` at token 3, `J = ∂u/∂h_2`, and `N(u) = u`. `J_bar` is the float64 mean over the full calibration set alone (256 rows, both instructions). Load `C` from `runs/v2/matched`. `runs/v3/matched_rank` stores `R` and `L` and reuses `A` and `C` from v2. Load `S` from `runs/v4/block2/runs_s`.
 
-## 1. Проверки
+## 1. Checks
 
-- pytest до обучения, полный набор: `75 passed, 1 skipped in 4.68s`. Перед дообучением повторно: `7 passed in 1.36s`.
-- Сингулярные числа `W_perm` и `W_C`: максимальный зазор 2.66e-15. Мультимножество норм строк: максимальный зазор 0.000000. Ранг обеих матриц 6, голова без обучаемых факторов, ствол при одном сиде совпадает с `C`.
-- Соседний косинус `C`: 0.9906 (IQR 0.9906–0.9906, 0.9906–0.9906). `P_perm`: 0.2978 (IQR 0.2492–0.3400, 0.1611–0.3587). Средний внедиагональный косинус `Ψ_6` равен 0.2699: случайная смежность садится на этот уровень, гладкая цепочка `C` остаётся около 0.9906.
-- После обучения максимальный сдвиг кодов и `P` относительно инициализации: 0.000000. Ствол сдвинулся (минимальный сдвиг эмбеддинга типа 0.064707).
-- `J_bar`: n_cal = 256 на свежих пробах. Воспроизведение RMS-среза Блока 1 на `A→C (r=6)`: зазор медианы 0.000000.
-- Дрейф `S`, сверка с `code_drift_frob` Блока 2 по тем же чекпойнтам: max |Δ| = 0.000000 на 395 руках.
-- Время: обучение `P_perm` 140.9 с, сумма по 10 сидам из `profile.json` (финальный запуск нашёл `step_05000.pt` и обучение пропустил). Пробы и отчёт этого запуска: 39.1 с. Новых проб: 45.
+- The full pytest suite before training reported `75 passed, 1 skipped in 4.68s`. A repeat check before additional training reported `7 passed in 1.36s`.
+- The maximum difference between the singular values of `W_perm` and `W_C` was 2.66e-15. The maximum difference between their multisets of row norms was 0.000000. Both matrices have rank 6. The head has no trainable factors, and the initial trunk matches `C` for the same seed.
+- Mean adjacent-row cosine was 0.9906 for `C` (IQR 0.9906–0.9906, range 0.9906–0.9906) and 0.2978 for `P_perm` (IQR 0.2492–0.3400, range 0.1611–0.3587). The mean off-diagonal cosine of `Ψ_6` is 0.2699. Random adjacency is near that level, while the smooth ordering of `C` stays near 0.9906.
+- After training, the maximum change in codes and `P` from initialization was 0.000000. The trunk changed, with a minimum change of 0.064707 in the token-type embedding.
+- `J_bar` used n_cal = 256 for the new probes. Reproducing the Block 1 RMS slice for `A→C (r=6)` gave a median difference of 0.000000.
+- Recomputing `S` drift on the same checkpoints as Block 2’s `code_drift_frob` gave a maximum absolute difference of 0.000000 across 395 arms.
+- Total `P_perm` training time across ten seeds was 140.9 s according to `profile.json`. The final run found `step_05000.pt` and skipped training. It spent 39.1 s on probes and reporting and added 45 probes.
 
-## 2. P_perm, r=6, слой l=2, instr_swap
+## 2. P_perm, r=6, layer l=2, instr_swap
 
-Заголовочный выигрыш — `rel_eval` на парах протокола matched.py. Рядом — `rel_fd`.
+The primary gain uses `rel_eval` on pairs matched by the `matched.py` protocol. The table also gives `rel_fd` gains.
 
-| Пара | пар/сид | wins rel_eval | выигрыш rel_eval | wins rel_fd | выигрыш rel_fd | val MAE ref | val MAE cand |
+| Pair | Pairs per seed | Wins (rel_eval) | Gain (rel_eval) | Wins (rel_fd) | Gain (rel_fd) | val MAE ref | val MAE cand |
 |---|---:|---:|---|---:|---|---|---|
 | P_perm→C (r=6) | 0.0 | 0/10 | — | 0/10 | — | — | — |
 | P_perm→S (r=6) | 0.0 | 0/10 | — | 0/10 | — | — | — |
 | A→P_perm (r=6) | 0.0 | 0/10 | — | 0/10 | — | — | — |
 | R→P_perm (r=6) | 0.5 | 2/10 | -0.2338 (IQR -0.3985–0.3798, -2.8379–0.4417) | 2/10 | -0.2338 (IQR -0.3985–0.3798, -2.8379–0.4417) | 0.2547 (IQR 0.2403–0.2556, 0.2393–0.2596) | 0.2537 (IQR 0.2501–0.2540, 0.2423–0.2648) |
 
-H1b — относительная флуктуация ствола. H1a — `align_ratio = align_fluct / align_mean`. Меньшее значение у кандидата даёт wins. `sd_p(a)` — коэффициент вариации предсказательного std по сценам. Ниже только `P_perm→C`: кандидат — гладкая `C`.
+H1b measures relative trunk fluctuation. H1a uses `align_ratio = align_fluct / align_mean`. A lower candidate value counts as a win. `sd_p(a)` is the coefficient of variation across scenes of the predictive standard deviation. The H1a and H1b analysis covers only `P_perm→C`, with smooth `C` as the candidate.
 
-H1a и H1b для `P_perm→C` не считаются: ни один сид не дал пары в допуске val MAE 5%.
+H1a and H1b could not be evaluated for `P_perm→C` because no seed yielded a pair within the 5% validation MAE tolerance.
 
-Медианы `rel_eval` (ref / cand): P_perm→C (r=6) — / —; P_perm→S (r=6) — / —; A→P_perm (r=6) — / —; R→P_perm (r=6) 0.7306 / 0.9014.
+The `rel_eval` medians (reference / candidate) are P_perm→C (r=6) — / —, P_perm→S (r=6) — / —, A→P_perm (r=6) — / —, and R→P_perm (r=6) 0.7306 / 0.9014.
 
-Лучший val MAE по сетке чекпойнтов и минимальный относительный зазор до референса. Пара существует только при зазоре ≤ 0.05. У `P_perm` лучшая ошибка остаётся далеко от `C`, `S` и `A`, поэтому транспорт для этих трёх пар не считается.
+The table shows the best validation MAE across the checkpoint grid and the minimum relative gap to the reference. A pair requires a gap ≤ 0.05. Even the best `P_perm` errors remain outside the tolerance against `C`, `S`, and `A`, leaving no transport comparison for those three pairs.
 
-| Пара | лучший val MAE ref | лучший val MAE cand | мин. зазор |
+| Pair | Best val MAE ref | Best val MAE cand | Minimum gap |
 |---|---|---|---|
 | P_perm→C (r=6) | 0.2472 (IQR 0.2408–0.2549, 0.1415–0.2674) | 0.0043 (IQR 0.0043–0.0045, 0.0041–0.0057) | 8.1581 (IQR 7.3703–9.6237, 3.5512–10.1556) |
 | P_perm→S (r=6) | 0.2472 (IQR 0.2408–0.2549, 0.1415–0.2674) | 0.0050 (IQR 0.0045–0.0053, 0.0043–0.0057) | 8.2662 (IQR 7.6920–9.2269, 4.1504–10.4400) |
 | A→P_perm (r=6) | 0.0076 (IQR 0.0073–0.0078, 0.0070–0.0081) | 0.2472 (IQR 0.2408–0.2549, 0.1415–0.2674) | 0.7068 (IQR 0.6908–0.7578, 0.5467–0.7875) |
 | R→P_perm (r=6) | 0.0076 (IQR 0.0071–0.0091, 0.0070–0.0098) | 0.2472 (IQR 0.2408–0.2549, 0.1415–0.2674) | 0.0468 (IQR 0.0156–0.1224, 0.0029–0.3594) |
 
-## 3. Дрейф кодов и соседняя гладкость
+## 3. Code drift and adjacent-row smoothness
 
-Для каждой оси `||C_j − Ψ_6||_F / ||Ψ_6||_F`, средний косинус соседних строк кода и `||r(C) − r(Ψ)||_2 / ||r(Ψ)||_2`, где `r` — вектор из 33 норм строк. `C` заморожена, поэтому её дрейф нулевой, а косинус равен косинусу `Ψ_6`. Сопоставимый чекпойнт — уникальный шаг, который вошёл в пару с val MAE 5% и RMS ≥ 1e-4. Внутри сида медиана по таким шагам, затем сводка по 10 сидам. Финальный шаг — отдельно, `step_05000.pt`.
+For each axis, compute `||C_j − Ψ_6||_F / ||Ψ_6||_F`, the mean cosine between adjacent code rows, and `||r(C) − r(Ψ)||_2 / ||r(Ψ)||_2`, where `r` is the vector of 33 row norms. Since `C` is frozen, its drift is zero and its cosine equals that of `Ψ_6`. Each unique step counts as a matched checkpoint if it belongs to a pair within 5% validation MAE and with RMS ≥ 1e-4. Take the median over those steps within each seed, then summarize across ten seeds. Report the final step, `step_05000.pt`, separately.
 
-### Финальный шаг
+### Final step
 
-| Голова | ось | дрейф | cos соседних | относ. нормы строк |
+| Head | Axis | Drift | Adjacent-row cosine | Relative row-norm difference |
 |---|---|---|---|---|
 | S | x | 0.0923 (IQR 0.0864–0.0953, 0.0822–0.1002) | 0.9888 (IQR 0.9886–0.9888, 0.9885–0.9891) | 0.0231 (IQR 0.0224–0.0260, 0.0196–0.0302) |
 | S | y | 0.0891 (IQR 0.0881–0.0928, 0.0790–0.0965) | 0.9888 (IQR 0.9887–0.9889, 0.9883–0.9890) | 0.0242 (IQR 0.0215–0.0266, 0.0179–0.0274) |
@@ -57,11 +57,11 @@ H1a и H1b для `P_perm→C` не считаются: ни один сид н�
 | C | x | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) | 0.9906 (IQR 0.9906–0.9906, 0.9906–0.9906) | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) |
 | C | y | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) | 0.9906 (IQR 0.9906–0.9906, 0.9906–0.9906) | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) |
 
-### Сопоставимые чекпойнты
+### Matched checkpoints
 
-`S` собирается с пар `A→S`, `R→S`, `L→S`, `S→C`. `R` — с `A→R`, `R→C`, `R→S`. `C` — с `A→C`, `R→C`, `L→C`, `S→C`. Все пары при r=6.
+`S` uses checkpoints from `A→S`, `R→S`, `L→S`, and `S→C`. `R` uses `A→R`, `R→C`, and `R→S`. `C` uses `A→C`, `R→C`, `L→C`, and `S→C`. All pairs have r=6.
 
-| Голова | ось | дрейф | cos соседних | относ. нормы строк |
+| Head | Axis | Drift | Adjacent-row cosine | Relative row-norm difference |
 |---|---|---|---|---|
 | S | x | 0.0796 (IQR 0.0783–0.0818, 0.0742–0.0900) | 0.9892 (IQR 0.9891–0.9892, 0.9890–0.9894) | 0.0237 (IQR 0.0225–0.0251, 0.0200–0.0285) |
 | S | y | 0.0806 (IQR 0.0786–0.0823, 0.0729–0.0883) | 0.9892 (IQR 0.9890–0.9892, 0.9886–0.9893) | 0.0245 (IQR 0.0224–0.0262, 0.0183–0.0277) |
@@ -70,20 +70,20 @@ H1a и H1b для `P_perm→C` не считаются: ни один сид н�
 | C | x | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) | 0.9906 (IQR 0.9906–0.9906, 0.9906–0.9906) | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) |
 | C | y | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) | 0.9906 (IQR 0.9906–0.9906, 0.9906–0.9906) | 0.0000 (IQR 0.0000–0.0000, 0.0000–0.0000) |
 
-Сложенный по осям дрейф `S` на парах Блока 2 (медиана сидовых медиан). Рядом — опубликованная медиана `code_drift_frob`.
+The table compares S drift with both axes stacked on the Block 2 pairs (median of per-seed medians) against the published `code_drift_frob` median.
 
-| Пара | пересчёт | Блок 2 | |Δ| |
+| Pair | Recomputed | Block 2 | |Δ| |
 |---|---|---:|---:|
 | A→S (r=6) | 0.0711 (IQR 0.0681–0.0728, 0.0639–0.0770) | 0.0711 | 0.000000 |
 | R→S (r=6) | 0.0712 (IQR 0.0537–0.0780, 0.0399–0.0901) | 0.0712 | 0.000000 |
 | L→S (r=6) | 0.0712 (IQR 0.0647–0.0772, 0.0367–0.0882) | 0.0712 | 0.000000 |
 | S→C (r=6) | 0.0839 (IQR 0.0798–0.0864, 0.0762–0.0909) | 0.0839 | 0.000000 |
 
-## 4. Срез RMS 0.8–1.25
+## 4. RMS slice 0.8–1.25
 
-Сид входит в срез, только если у него есть сопоставимая пара с `rms_cand / rms_ref` в `[0.8, 1.25]`. Выигрыш внутри среза считается по `rel_fd`, как в Блоке 1. Победа — положительная сидовая медиана. В ячейке: доступные сиды, победы, медиана сидовых медиан (IQR, min–max).
+A seed enters this slice if it has a matched pair with `rms_cand / rms_ref` in `[0.8, 1.25]`. Gains use `rel_fd`, as in Block 1. A win requires a positive per-seed median. The table gives eligible seeds, wins, and the median of per-seed medians with IQR and min–max.
 
-| Пара | сиды | победы | выигрыш rel_fd |
+| Pair | Seeds | Wins | Gain (rel_fd) |
 |---|---:|---:|---|
 | A→S (r=6) | 7/10 | 7/10 | 0.3453 (IQR 0.2959–0.3773, 0.1849–0.3917) |
 | R→S (r=6) | 5/10 | 5/10 | 0.3927 (IQR 0.3858–0.4531, 0.3303–0.5671) |
@@ -91,11 +91,11 @@ H1a и H1b для `P_perm→C` не считаются: ни один сид н�
 | S→C (r=6) | 10/10 | 9/10 | 0.0215 (IQR 0.0123–0.0267, -0.0046–0.0329) |
 | P_perm→C (r=6) | 0/10 | 0/10 | — |
 
-## 5. val_NLL и энтропия предсказаний
+## 5. val_NLL and predictive entropy
 
-Те же пары, что в выигрыше: val MAE 5% и RMS ≥ 1e-4. `val_NLL` читается из `metrics.csv` на шаге чекпойнта. `H(p)` — средняя по валидации и двум осям энтропия `−∑ p log p` в натах, на том же валидационном сплите, что и `val_NLL`. Внутри сида медиана по парам.
+Use the same pairs as in the gain analysis (5% validation MAE tolerance and RMS ≥ 1e-4). Read `val_NLL` from `metrics.csv` at the checkpoint step. `H(p)` is the entropy `−∑ p log p` in nats, averaged over both axes on the same validation split as `val_NLL`. Take the median across pairs within each seed.
 
-| Пара | val_NLL ref | val_NLL cand | H(p) ref | H(p) cand |
+| Pair | val_NLL ref | val_NLL cand | H(p) ref | H(p) cand |
 |---|---|---|---|---|
 | A→C (r=6) | 0.6485 (IQR 0.6373–0.6792, 0.5926–0.8768) | 0.7075 (IQR 0.6549–0.7574, 0.6174–0.7964) | 0.7361 (IQR 0.6923–0.7668, 0.6332–1.0732) | 0.9131 (IQR 0.7929–1.0330, 0.7432–1.0744) |
 | R→C (r=6) | 0.6252 (IQR 0.6063–0.7047, 0.5949–0.7850) | 0.7025 (IQR 0.6570–0.8963, 0.6255–1.0601) | 0.6939 (IQR 0.6769–0.7940, 0.6267–0.9096) | 0.8558 (IQR 0.8094–1.1993, 0.7815–1.3908) |
@@ -105,15 +105,15 @@ H1a и H1b для `P_perm→C` не считаются: ни один сид н�
 | S→C (r=6) | 0.5883 (IQR 0.5860–0.5913, 0.5766–0.6093) | 0.5883 (IQR 0.5801–0.5969, 0.5734–0.6088) | 0.6708 (IQR 0.6573–0.6865, 0.6343–0.7026) | 0.6872 (IQR 0.6594–0.6948, 0.6531–0.7289) |
 | P_perm→C (r=6) | — | — | — | — |
 
-## 6. Что видно по числам
+## 6. Findings
 
-Правило 8/10, то же, что в Блоках 1 и 2: эффект поддерживается, если медианный выигрыш кандидата положителен и не меньше 8 из 10 сидов имеют выигрыш > 0.
+The same 8-of-10 rule as in Blocks 1 and 2 applies. An effect meets the criterion when the candidate’s median gain is positive and at least 8 of 10 seeds have a gain > 0.
 
-P_perm→C (r=6), rel_eval: сопоставимых пар нет (val MAE вне допуска 5%).
-P_perm→S (r=6), rel_eval: сопоставимых пар нет (val MAE вне допуска 5%).
-A→P_perm (r=6), rel_eval: сопоставимых пар нет (val MAE вне допуска 5%).
-R→P_perm (r=6), rel_eval: не держится (2/5 сидов с парой, медиана -0.2338).
+P_perm→C (r=6), rel_eval. No matched pairs because validation MAE fell outside the 5% tolerance.
+P_perm→S (r=6), rel_eval. No matched pairs because validation MAE fell outside the 5% tolerance.
+A→P_perm (r=6), rel_eval. No matched pairs because validation MAE fell outside the 5% tolerance.
+R→P_perm (r=6), rel_eval. The effect fell short of the criterion, with wins in 2 of 5 seeds with a pair and a median gain of -0.2338.
 
-На финальном шаге соседний косинус `S` остаётся рядом с `Ψ_6` / `C`, а косинус `R` — нет. Медианы оси x: S 0.9888, C 0.9906, R 0.3586. Дрейф `S` по оси x: 0.0923. Дрейф `R` по оси x: 1.4382.
+At the final step, the adjacent-row cosine for `S` stays near that of `Ψ_6` and `C`, while `R` is much lower. The x-axis medians are 0.9888 for S, 0.9906 for C, and 0.3586 for R. The x-axis drift is 0.0923 for `S` and 1.4382 for `R`.
 
-Сырые пары, сиды и чекпойнты — в `runs/v5_tier1_controls/tier1_results.json`.
+Raw pairs, seeds, and checkpoints are in `runs/v5_tier1_controls/tier1_results.json`.

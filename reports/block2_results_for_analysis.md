@@ -1,50 +1,50 @@
-# Блок 2. Гладкая голова, слои, направления, конечный шаг
+# Block 2. Smooth heads, layers, directions, and finite steps
 
-Все новые чекпойнты и этот отчёт лежат в `runs/v4/block2`. `runs/v0`–`runs/v3` и `runs/v4/decomp` не перезаписывались. Устройство: CPU, FP32, `OMP_NUM_THREADS=4`. Голова S обучена схемой `configs/v3_matched_rank.toml`: 5000 шагов, чекпойнт каждые 250, те же сплиты (`data_seed=0`, 4096/512/128/512), AdamW, soft NLL, без штрафа Грама.
+The new checkpoints and report are in `runs/v4/block2`. The run preserved `runs/v0`–`runs/v3` and `runs/v4/decomp`. Training ran on CPU in FP32 with `OMP_NUM_THREADS=4`. Head S followed `configs/v3_matched_rank.toml` for 5,000 steps with checkpoints every 250 steps, the same splits (`data_seed=0`, 4096/512/128/512), AdamW, soft NLL, and no Gram penalty.
 
-Сопоставимая пара — ближайший чекпойнт референса по val MAE, допуск 5%, ничья оставляет более ранний шаг. Слабый сигнал (RMS < 1e-4) в выигрыш не входит. Внутри сида берётся медиана по парам, затем медиана, IQR и min–max по 10 сидам. Выигрыш = (ошибка ref − ошибка cand) / ошибка ref.
+Match each candidate checkpoint to the reference checkpoint with the nearest validation MAE within 5%, breaking ties in favor of the earlier step. Exclude weak signals with RMS below 1e-4. Take the median across pairs within each seed, then the median, IQR, and min–max across ten seeds. Gain is (reference error − candidate error) / reference error.
 
-`rel_eval = ||D − s_pred|| / ||D||` — ошибка штатного прогноза среднего якобиана. `rel_l2 = ||D − D_hat|| / ||D||`, где `D = <J^T y, δ>` и `D_hat = <J_bar^T y, δ>`. `J_bar` — float64-среднее по всей калибровке (256 строк, обе инструкции) и не видит тест. Позиция вмешательства: инструкция — токен 3; сдвиг объекта A — токен 1. Считывание действия всегда с токена 3. `N(u) = u`, как в Блоке 1.
+`rel_eval = ||D − s_pred|| / ||D||` is the error of the standard mean-Jacobian predictor. `rel_l2 = ||D − D_hat|| / ||D||`, where `D = <J^T y, δ>` and `D_hat = <J_bar^T y, δ>`. `J_bar` is the float64 mean over the full calibration set alone (256 rows, both instructions). Intervene at token 3 for the instruction or token 1 for the shift of object A. Always read out the action from token 3. As in Block 1, `N(u) = u`.
 
-## 1. Проверки
+## 1. Checks
 
 - pytest: `73 passed, 1 skipped in 4.48s`.
-- Воспроизведение `instr_swap` на слое l=2 против `rel_total` Блока 1: max |Δ| = 0.000000 на 492 руках (порог 1e-4, статус пройден).
-- obj_shift: объект A (токен 1) сдвигается на +0.08 по одной оси; если `coord + 0.08` вышло бы за +1, шаг равен −0.08; результат зажимается в [−1, 1]. Оси x и y — отдельные пробы. Доля отрицательных шагов на 128 тестовых сценах и двух осях: 0.0391 (10/256).
-- Сетка 2, доля проб с `alpha` у потолка `5 * rms(h_2)`: общая 0.4040 (238365/590080). По целевым сдвигам: 0.02 → 0.0005, 0.05 → 0.0286, 0.10 → 0.2279, 0.20 → 0.7899, 0.35 → 0.9728.
-- `J_bar` считается только по калибровке: n_cal = 256 на каждом проверенном чекпойнте.
-- Случайные направления: 4 единичных вектора, seed 20260302, одни и те же для всех голов и сцен.
-- Время: обучение S — 161 с на 10 сидов (первый прогон). Повторный прогон нашёл `step_05000.pt` и обучение пропустил; метрики и стресс-тесты заняли 894 с. Чекпойнтов метрик: 492, зондов: 563.
+- Reproducing `instr_swap` at layer l=2 against Block 1’s `rel_total` passed the 1e-4 tolerance with a maximum absolute difference of 0.000000 across 492 arms.
+- For obj_shift, step object A (token 1) by +0.08 along one axis. Use −0.08 if `coord + 0.08` would exceed +1, then clamp the result to [−1, 1]. Probe x and y separately. Across 128 test scenes and both axes, 0.0391 (10/256) of steps were negative.
+- On Grid 2, `alpha` reached the cap of `5 * rms(h_2)` in 0.4040 (238365/590080) of all probes. Fractions by target shift were 0.02 → 0.0005, 0.05 → 0.0286, 0.10 → 0.2279, 0.20 → 0.7899, and 0.35 → 0.9728.
+- `J_bar` uses only calibration data, with n_cal = 256 at every checkpoint checked.
+- The four random unit vectors generated with seed 20260302 are shared across all heads and scenes.
+- The first run trained S in 161 s across ten seeds. The repeat run found `step_05000.pt` and skipped training. Metrics and stress tests took 894 s. There were 492 metric checkpoints and 563 probe checkpoints.
 
-Дрейф кодов S — одна величина `||C − Ψ||_F / ||Ψ||_F`, где `C` и `Ψ` сложены по осям x и y, а `Ψ` — гладкий базис, скопированный в обе оси при инициализации. Рядом в скобках — среднее двух покомпонентных отношений из `code_drift()`.
+S code drift is `||C − Ψ||_F / ||Ψ||_F` with `C` and `Ψ` stacked across x and y. At initialization, the smooth basis `Ψ` was copied to both axes. Values in parentheses give the mean of the two per-axis ratios from `code_drift()`.
 
-## 2. Часть 1. Голова S, r=6
+## 2. Part 1. Head S, r=6
 
-Заголовочный выигрыш считается по `rel_eval` на парах, отобранных протоколом matched.py (val MAE 5% и RMS конечной разности ≥ 1e-4). Рядом — выигрыш по `rel_fd`, той же величине, по которой Блок 1 сверялся с `matched.json`.
+The primary gain uses `rel_eval` on pairs selected by the `matched.py` protocol (5% validation MAE tolerance and finite-difference RMS ≥ 1e-4). The table also gives gains in `rel_fd`, the metric Block 1 checked against `matched.json`.
 
-| Пара | пар/сид | wins rel_eval | выигрыш rel_eval | wins rel_fd | выигрыш rel_fd | val MAE ref | val MAE cand | дрейф S |
+| Pair | Pairs per seed | Wins (rel_eval) | Gain (rel_eval) | Wins (rel_fd) | Gain (rel_fd) | val MAE ref | val MAE cand | S drift |
 |---|---:|---:|---|---:|---|---|---|---|
 | A→S (r=6) | 9.0 | 10/10 | 0.3434 (IQR 0.2946–0.3708, 0.1849–0.3917) | 10/10 | 0.3434 (IQR 0.2946–0.3708, 0.1849–0.3917) | 0.0092 (IQR 0.0085–0.0100, 0.0079–0.0106) | 0.0092 (IQR 0.0084–0.0099, 0.0082–0.0105) | 0.0711 (0.0710) |
 | R→S (r=6) | 8.0 | 10/10 | 0.3891 (IQR 0.3681–0.4431, 0.3240–0.5671) | 10/10 | 0.3891 (IQR 0.3681–0.4431, 0.3240–0.5671) | 0.0096 (IQR 0.0080–0.0102, 0.0076–0.0159) | 0.0098 (IQR 0.0080–0.0101, 0.0076–0.0165) | 0.0712 (0.0712) |
 | L→S (r=6) | 8.0 | 10/10 | 0.4515 (IQR 0.3692–0.4797, 0.2280–0.5900) | 10/10 | 0.4515 (IQR 0.3692–0.4797, 0.2281–0.5901) | 0.0089 (IQR 0.0079–0.0109, 0.0076–0.0143) | 0.0087 (IQR 0.0080–0.0112, 0.0076–0.0145) | 0.0712 (0.0712) |
 | S→C (r=6) | 15.5 | 9/10 | 0.0216 (IQR 0.0124–0.0268, -0.0046–0.0329) | 9/10 | 0.0215 (IQR 0.0123–0.0267, -0.0046–0.0329) | 0.0068 (IQR 0.0064–0.0069, 0.0061–0.0075) | 0.0066 (IQR 0.0064–0.0070, 0.0061–0.0075) | 0.0839 (0.0839) |
 
-H1b — относительная флуктуация ствола. H1a — `align_ratio = align_fluct / align_mean`. Меньшее значение у кандидата даёт wins. `sd_p(a)` — коэффициент вариации предсказательного std по сценам.
+H1b measures relative trunk fluctuation. H1a uses `align_ratio = align_fluct / align_mean`. A lower candidate value counts as a win. `sd_p(a)` is the coefficient of variation across scenes of the predictive standard deviation.
 
-| Пара | trunk_frob ref | trunk_frob cand | wins | trunk_dir ref | trunk_dir cand | wins | align_fluct ref | align_fluct cand | align_mean ref | align_mean cand | align_ratio ref | align_ratio cand | wins | sd_p CV ref | sd_p CV cand |
+| Pair | trunk_frob ref | trunk_frob cand | wins | trunk_dir ref | trunk_dir cand | wins | align_fluct ref | align_fluct cand | align_mean ref | align_mean cand | align_ratio ref | align_ratio cand | wins | sd_p CV ref | sd_p CV cand |
 |---|---|---|---:|---|---|---:|---|---|---|---|---|---|---:|---|---|
 | A→S (r=6) | 1.0932 (IQR 1.0069–1.1653, 0.8843–1.2102) | 0.8146 (IQR 0.7337–0.8890, 0.6311–0.9191) | 9/10 | 0.8348 (IQR 0.8209–0.8433, 0.7953–0.8622) | 0.7148 (IQR 0.6858–0.7446, 0.6747–0.7636) | 10/10 | 1.4773 | 3.6462 | 0.7119 | 3.7451 | 2.0321 | 0.9931 | 10/10 | 0.3201 | 0.1500 |
 | R→S (r=6) | 0.9707 (IQR 0.8936–1.1428, 0.7261–1.5279) | 0.8310 (IQR 0.5894–0.8963, 0.5062–0.9409) | 9/10 | 0.8496 (IQR 0.8212–0.9023, 0.7310–0.9659) | 0.7178 (IQR 0.6747–0.7489, 0.6502–0.7715) | 10/10 | 1.7069 | 3.6336 | 1.0414 | 3.6848 | 1.7732 | 1.0093 | 10/10 | 0.7367 | 0.1510 |
 | L→S (r=6) | 0.9116 (IQR 0.8857–1.0033, 0.7020–1.2998) | 0.8313 (IQR 0.7311–0.8966, 0.4298–0.9409) | 9/10 | 0.8644 (IQR 0.8554–0.8792, 0.8344–0.9283) | 0.7181 (IQR 0.6890–0.7437, 0.6566–0.7715) | 10/10 | 2.0238 | 3.6544 | 1.3992 | 3.7210 | 1.4971 | 0.9925 | 10/10 | 0.6945 | 0.1519 |
 | S→C (r=6) | 0.8492 (IQR 0.7967–0.9058, 0.7241–0.9423) | 0.8677 (IQR 0.7932–0.9158, 0.7173–0.9431) | 3/10 | 0.7150 (IQR 0.6924–0.7370, 0.6711–0.7672) | 0.7116 (IQR 0.6870–0.7307, 0.6709–0.7678) | 9/10 | 3.7182 | 3.5191 | 3.8134 | 3.7873 | 0.9894 | 0.9563 | 10/10 | 0.1381 | 0.1394 |
 
-Медианы `rel_eval` (ref / cand): A→S (r=6) 0.8081 / 0.5488; R→S (r=6) 0.8775 / 0.5539; L→S (r=6) 0.9494 / 0.5515; S→C (r=6) 0.5497 / 0.5366.
+The `rel_eval` medians (reference / candidate) are A→S (r=6) 0.8081 / 0.5488, R→S (r=6) 0.8775 / 0.5539, L→S (r=6) 0.9494 / 0.5515, and S→C (r=6) 0.5497 / 0.5366.
 
-## 3. Часть 2. Слои и четыре направления
+## 3. Part 2. Layers and four directions
 
-128 тестовых сцен, оси действия x и y сложены в одну L2-норму. `instr_swap`: `δ = unit(h_l(B) − h_l(A))` на токене 3. `obj_shift`: два сдвига объекта A, `δ` на токене 1, якобиан из токена 1 в токен 3. `gram_dir`: `δ = unit(J_bar^T y)` отдельно по осям, `J_bar` только с калибровки. `random_unit`: 4 общих единичных вектора, сложенных вместе. Сид считается с сигналом, если хотя бы одна сопоставимая пара имеет RMS > 1e-4 на обеих руках.
+The probe uses 128 test scenes and stacks the x and y action axes into one L2 norm. `instr_swap` uses `δ = unit(h_l(B) − h_l(A))` at token 3. `obj_shift` applies two shifts to object A, with `δ` at token 1 and the Jacobian from token 1 to token 3. `gram_dir` uses `δ = unit(J_bar^T y)` separately for each axis, with `J_bar` from calibration data only. `random_unit` stacks four shared random unit vectors. A seed has a signal if at least one matched pair has RMS > 1e-4 in both arms.
 
-| Пара | l | направление | сиды с сигналом | wins | медиана | IQR | min–max | rel ref | rel cand |
+| Pair | l | Direction | Seeds with signal | Wins | Median | IQR | min–max | rel ref | rel cand |
 |---|---:|---|---:|---:|---:|---|---|---:|---:|
 | A→C (r=2) | 1 | instr_swap | 10/10 | 10/10 | 0.2910 | 0.1392–0.4617 | 0.0132–0.5301 | 0.9479 | 0.6950 |
 | A→C (r=2) | 1 | obj_shift | 10/10 | 10/10 | 0.2934 | 0.2853–0.3033 | 0.2799–0.3282 | 0.9690 | 0.6781 |
@@ -131,13 +131,13 @@ H1b — относительная флуктуация ствола. H1a — `a
 | A→S (r=6) | 3 | gram_dir | 10/10 | 0/10 | -1.3101 | -1.7491–-0.7035 | -2.0293–-0.6053 | 0.1426 | 0.3216 |
 | A→S (r=6) | 3 | random_unit | 10/10 | 4/10 | -0.0421 | -0.2998–0.0456 | -0.5615–0.2446 | 0.3866 | 0.4536 |
 
-## 4. Часть 3. Конечные амплитуды, слой l=2, токен инструкции
+## 4. Part 3. Finite step sizes at the instruction token, layer l=2
 
-Истинный отклик — прямой проход блоков 3–4 и головы. `rel_err_lens = ||Δ_true − α D_hat|| / ||Δ_true||`, `rel_err_nonlin = ||Δ_true − α D|| / ||Δ_true||`, `cos` — косинус этих двух векторов (true и прогноз линзы). `med_shift` — медиана модулей компонент истинного сдвига; на Сетке 2 это модуль управляемой компоненты действия.
+The true response comes from a forward pass through blocks 3–4 and the head. `rel_err_lens = ||Δ_true − α D_hat|| / ||Δ_true||` and `rel_err_nonlin = ||Δ_true − α D|| / ||Δ_true||`. `cos` is the cosine between the true response and the lens prediction. `med_shift` is the median absolute component of the true shift. On Grid 2, use the absolute value of the targeted action component.
 
-Сетка 1. `α = f ||h_2(B) − h_2(A)||`, `δ = unit(h_2(B) − h_2(A))`. При f=1 токен инструкции заменяется целиком.
+Grid 1 uses `α = f ||h_2(B) − h_2(A)||` and `δ = unit(h_2(B) − h_2(A))`. At f=1, the intervention replaces the entire instruction token state.
 
-| Пара | f | wins | выигрыш | lens ref | lens cand | nonlin ref | nonlin cand | cos ref | cos cand | shift ref | shift cand |
+| Pair | f | Wins | Gain | lens ref | lens cand | nonlin ref | nonlin cand | cos ref | cos cand | shift ref | shift cand |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | A→C (r=2) | 0.01 | 10/10 | 0.5511 | 0.7991 | 0.3622 | 0.0254 | 0.0043 | 0.7294 | 0.9772 | 0.0013 | 0.0014 |
 | A→C (r=2) | 0.05 | 10/10 | 0.5450 | 0.8055 | 0.3697 | 0.1203 | 0.0221 | 0.7204 | 0.9773 | 0.0067 | 0.0072 |
@@ -180,9 +180,9 @@ H1b — относительная флуктуация ствола. H1a — `a
 | R→S (r=6) | 0.75 | 10/10 | 0.2368 | 0.9772 | 0.7483 | 0.8087 | 0.5218 | 0.2251 | 0.8501 | 0.1169 | 0.1934 |
 | R→S (r=6) | 1.00 | 10/10 | 0.2226 | 0.9724 | 0.7515 | 0.8285 | 0.5285 | 0.2498 | 0.8473 | 0.1780 | 0.2741 |
 
-Сетка 2. `δ = unit(J_bar_2^T y)` по каждой оси. `α = target_da / max(|D_hat на этой оси|, 1e-6)`, потолок `α ≤ 5 rms(h_2)`, `rms = ||h_2||_2 / sqrt(d)`.
+Grid 2 uses `δ = unit(J_bar_2^T y)` for each axis. Compute `α = target_da / max(|D_hat for that axis|, 1e-6)` with a cap of `α ≤ 5 rms(h_2)`, where `rms = ||h_2||_2 / sqrt(d)`.
 
-| Пара | target | wins | выигрыш | lens ref | lens cand | nonlin ref | nonlin cand | cos ref | cos cand | shift ref | shift cand | cap |
+| Pair | target | Wins | Gain | lens ref | lens cand | nonlin ref | nonlin cand | cos ref | cos cand | shift ref | shift cand | cap |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | A→C (r=2) | 0.02 | 10/10 | 0.3420 | 0.5443 | 0.3478 | 0.2989 | 0.0257 | 0.8994 | 0.9841 | 0.0269 | 0.0287 | 0.0005 |
 | A→C (r=2) | 0.05 | 10/10 | 0.3009 | 0.5167 | 0.3415 | 0.5064 | 0.0603 | 0.8761 | 0.9834 | 0.0510 | 0.0710 | 0.0228 |
@@ -210,105 +210,105 @@ H1b — относительная флуктуация ствола. H1a — `a
 | R→S (r=6) | 0.20 | 10/10 | 0.5390 | 0.9886 | 0.4487 | 1.0018 | 0.3245 | 0.4554 | 0.9294 | 0.0718 | 0.2013 | 0.8195 |
 | R→S (r=6) | 0.35 | 10/10 | 0.5593 | 0.9689 | 0.4482 | 0.9899 | 0.3310 | 0.4519 | 0.9225 | 0.0719 | 0.2040 | 0.9769 |
 
-## 5. Сухие факты
+## 5. Findings
 
-- Правило 8/10, зафиксированное до чтения знаков: эффект поддерживается, только если медианный выигрыш кандидата положителен и не меньше 8 из 10 сидов имеют выигрыш > 0. Выигрыш = (ошибка ref − ошибка cand) / ошибка ref. Меньшая ошибка у кандидата даёт положительный выигрыш.
-- Гладкость против заморозки, выигрыш по rel_eval.
-- A→S (r=6): держится (10/10 сидов с парой, медиана 0.3434).
--   тот же набор пар по rel_fd (протокол matched.py): 10/10, медиана 0.3434.
-- R→S (r=6): держится (10/10 сидов с парой, медиана 0.3891).
--   тот же набор пар по rel_fd (протокол matched.py): 10/10, медиана 0.3891.
-- L→S (r=6): держится (10/10 сидов с парой, медиана 0.4515).
--   тот же набор пар по rel_fd (протокол matched.py): 10/10, медиана 0.4515.
-- S→C (r=6): по правилу 8/10 держится (9/10 сидов с парой, медиана 0.0216). Величина на порядок меньше выигрыша S над A/R/L (0.34–0.45): заморозка почти не добавляет точности сверх обучаемой гладкой головы.
--   тот же набор пар по rel_fd (протокол matched.py): 9/10, медиана 0.0215.
-- Слои и направления, выигрыш по rel_l2. Ниже только клетки, где правило 8/10 выполняется. Остальные клетки — в таблице Части 2.
-- Клеток слой×направление: 84, из них проходят 8/10: 74.
-- A→C (r=2), l=1, instr_swap: держится (10/10 сидов с парой, медиана 0.2910).
-- A→C (r=2), l=1, obj_shift: держится (10/10 сидов с парой, медиана 0.2934).
-- A→C (r=2), l=1, gram_dir: держится (10/10 сидов с парой, медиана 0.3969).
-- A→C (r=2), l=1, random_unit: держится (10/10 сидов с парой, медиана 0.3486).
-- A→C (r=2), l=2, instr_swap: держится (10/10 сидов с парой, медиана 0.5470).
-- A→C (r=2), l=2, obj_shift: держится (10/10 сидов с парой, медиана 0.2847).
-- A→C (r=2), l=2, gram_dir: держится (10/10 сидов с парой, медиана 0.2928).
-- A→C (r=2), l=2, random_unit: держится (9/10 сидов с парой, медиана 0.3320).
-- A→C (r=2), l=3, instr_swap: держится (10/10 сидов с парой, медиана 0.5686).
-- A→C (r=2), l=3, obj_shift: держится (10/10 сидов с парой, медиана 0.2632).
-- A→C (r=2), l=3, random_unit: держится (8/10 сидов с парой, медиана 0.1665).
-- A→C (r=6), l=1, instr_swap: держится (10/10 сидов с парой, медиана 0.1153).
-- A→C (r=6), l=1, obj_shift: держится (10/10 сидов с парой, медиана 0.1886).
-- A→C (r=6), l=1, gram_dir: держится (10/10 сидов с парой, медиана 0.2202).
-- A→C (r=6), l=1, random_unit: держится (10/10 сидов с парой, медиана 0.2534).
-- A→C (r=6), l=2, instr_swap: держится (10/10 сидов с парой, медиана 0.3544).
-- A→C (r=6), l=2, obj_shift: держится (10/10 сидов с парой, медиана 0.2019).
-- A→C (r=6), l=2, gram_dir: держится (9/10 сидов с парой, медиана 0.0846).
-- A→C (r=6), l=2, random_unit: держится (10/10 сидов с парой, медиана 0.2004).
-- A→C (r=6), l=3, instr_swap: держится (10/10 сидов с парой, медиана 0.3769).
-- A→C (r=6), l=3, obj_shift: держится (10/10 сидов с парой, медиана 0.1532).
-- R→C (r=6), l=1, instr_swap: держится (10/10 сидов с парой, медиана 0.1501).
-- R→C (r=6), l=1, obj_shift: держится (10/10 сидов с парой, медиана 0.2112).
-- R→C (r=6), l=1, gram_dir: держится (9/10 сидов с парой, медиана 0.2196).
-- R→C (r=6), l=1, random_unit: держится (10/10 сидов с парой, медиана 0.2510).
-- R→C (r=6), l=2, instr_swap: держится (10/10 сидов с парой, медиана 0.4021).
-- R→C (r=6), l=2, obj_shift: держится (10/10 сидов с парой, медиана 0.2245).
-- R→C (r=6), l=2, gram_dir: держится (8/10 сидов с парой, медиана 0.0973).
-- R→C (r=6), l=2, random_unit: держится (10/10 сидов с парой, медиана 0.2611).
-- R→C (r=6), l=3, instr_swap: держится (10/10 сидов с парой, медиана 0.5168).
-- R→C (r=6), l=3, obj_shift: держится (10/10 сидов с парой, медиана 0.1636).
-- R→C (r=6), l=3, random_unit: держится (9/10 сидов с парой, медиана 0.3815).
-- L→C (r=6), l=1, instr_swap: держится (10/10 сидов с парой, медиана 0.1490).
-- L→C (r=6), l=1, obj_shift: держится (10/10 сидов с парой, медиана 0.2081).
-- L→C (r=6), l=1, gram_dir: держится (9/10 сидов с парой, медиана 0.3992).
-- L→C (r=6), l=1, random_unit: держится (10/10 сидов с парой, медиана 0.2905).
-- L→C (r=6), l=2, instr_swap: держится (10/10 сидов с парой, медиана 0.4571).
-- L→C (r=6), l=2, obj_shift: держится (10/10 сидов с парой, медиана 0.2498).
-- L→C (r=6), l=2, gram_dir: держится (9/10 сидов с парой, медиана 0.3285).
-- L→C (r=6), l=2, random_unit: держится (10/10 сидов с парой, медиана 0.3175).
-- L→C (r=6), l=3, instr_swap: держится (10/10 сидов с парой, медиана 0.5403).
-- L→C (r=6), l=3, obj_shift: держится (10/10 сидов с парой, медиана 0.1924).
-- L→C (r=6), l=3, random_unit: держится (10/10 сидов с парой, медиана 0.3310).
-- R→S (r=6), l=1, instr_swap: держится (10/10 сидов с парой, медиана 0.1102).
-- R→S (r=6), l=1, obj_shift: держится (10/10 сидов с парой, медиана 0.2053).
-- R→S (r=6), l=1, gram_dir: держится (9/10 сидов с парой, медиана 0.1897).
-- R→S (r=6), l=1, random_unit: держится (10/10 сидов с парой, медиана 0.2343).
-- R→S (r=6), l=2, instr_swap: держится (10/10 сидов с парой, медиана 0.3891).
-- R→S (r=6), l=2, obj_shift: держится (10/10 сидов с парой, медиана 0.2222).
-- R→S (r=6), l=2, random_unit: держится (10/10 сидов с парой, медиана 0.2519).
-- R→S (r=6), l=3, instr_swap: держится (10/10 сидов с парой, медиана 0.5004).
-- R→S (r=6), l=3, obj_shift: держится (10/10 сидов с парой, медиана 0.1626).
-- R→S (r=6), l=3, random_unit: держится (10/10 сидов с парой, медиана 0.3267).
-- L→S (r=6), l=1, instr_swap: держится (10/10 сидов с парой, медиана 0.1653).
-- L→S (r=6), l=1, obj_shift: держится (10/10 сидов с парой, медиана 0.1948).
-- L→S (r=6), l=1, gram_dir: держится (9/10 сидов с парой, медиана 0.3370).
-- L→S (r=6), l=1, random_unit: держится (10/10 сидов с парой, медиана 0.2732).
-- L→S (r=6), l=2, instr_swap: держится (10/10 сидов с парой, медиана 0.4515).
-- L→S (r=6), l=2, obj_shift: держится (10/10 сидов с парой, медиана 0.2434).
-- L→S (r=6), l=2, gram_dir: держится (9/10 сидов с парой, медиана 0.3264).
-- L→S (r=6), l=2, random_unit: держится (10/10 сидов с парой, медиана 0.2981).
-- L→S (r=6), l=3, instr_swap: держится (10/10 сидов с парой, медиана 0.5332).
-- L→S (r=6), l=3, obj_shift: держится (10/10 сидов с парой, медиана 0.2003).
-- L→S (r=6), l=3, random_unit: держится (10/10 сидов с парой, медиана 0.3202).
-- A→S (r=6), l=1, instr_swap: держится (10/10 сидов с парой, медиана 0.1024).
-- A→S (r=6), l=1, obj_shift: держится (10/10 сидов с парой, медиана 0.1747).
-- A→S (r=6), l=1, gram_dir: держится (10/10 сидов с парой, медиана 0.2161).
-- A→S (r=6), l=1, random_unit: держится (10/10 сидов с парой, медиана 0.2356).
-- A→S (r=6), l=2, instr_swap: держится (10/10 сидов с парой, медиана 0.3434).
-- A→S (r=6), l=2, obj_shift: держится (10/10 сидов с парой, медиана 0.1949).
-- A→S (r=6), l=2, gram_dir: держится (9/10 сидов с парой, медиана 0.0728).
-- A→S (r=6), l=2, random_unit: держится (10/10 сидов с парой, медиана 0.1865).
-- A→S (r=6), l=3, instr_swap: держится (10/10 сидов с парой, медиана 0.3742).
-- A→S (r=6), l=3, obj_shift: держится (10/10 сидов с парой, медиана 0.1818).
-- Конечная амплитуда. Эффект линзы держится на точке сетки при том же правиле 8/10 по rel_err_lens.
-- A→C (r=2), Сетка 1 f: 8/10 на 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00; непрерывный префикс от начала сетки до 1.00. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.75, 1.00.
-- A→C (r=2), Сетка 2 target_da: 8/10 на 0.02, 0.05, 0.10, 0.20, 0.35; непрерывный префикс от начала сетки до 0.35. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.20, 0.35.
-- A→C (r=6), Сетка 1 f: 8/10 на 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00; непрерывный префикс от начала сетки до 1.00. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.50, 0.75, 1.00.
-- A→C (r=6), Сетка 2 target_da: 8/10 на 0.02, 0.05, 0.10, 0.20, 0.35; непрерывный префикс от начала сетки до 0.35. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.10, 0.20, 0.35.
-- R→C (r=6), Сетка 1 f: 8/10 на 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00; непрерывный префикс от начала сетки до 1.00. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.50, 0.75, 1.00.
-- R→C (r=6), Сетка 2 target_da: 8/10 на 0.02, 0.05, 0.10, 0.20, 0.35; непрерывный префикс от начала сетки до 0.35. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.10, 0.20, 0.35.
-- L→C (r=6), Сетка 1 f: 8/10 на 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00; непрерывный префикс от начала сетки до 1.00. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.50, 0.75, 1.00.
-- L→C (r=6), Сетка 2 target_da: 8/10 на 0.02, 0.05, 0.10, 0.20, 0.35; непрерывный префикс от начала сетки до 0.35. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.10, 0.20, 0.35.
-- R→S (r=6), Сетка 1 f: 8/10 на 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00; непрерывный префикс от начала сетки до 1.00. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.50, 0.75, 1.00.
-- R→S (r=6), Сетка 2 target_da: 8/10 на 0.02, 0.05, 0.10, 0.20, 0.35; непрерывный префикс от начала сетки до 0.35. Медиана rel_err_nonlin кандидата ≥ половины его rel_err_lens начиная с 0.10, 0.20, 0.35.
-- Потолок α на Сетке 2 почти не срабатывает при target_da=0.02 (доля 0.0005) и накрывает большинство проб при 0.20 (0.79) и 0.35 (0.97). Медиана фактического сдвига у C и S выходит на плато около 0.21: точки 0.20 и 0.35 — один и тот же ограниченный шаг.
+- The 8-of-10 rule was set before inspecting the signs. An effect meets the criterion when the candidate’s median gain is positive and at least 8 of 10 seeds have a gain > 0. Gain is (reference error − candidate error) / reference error, so lower candidate error gives a positive gain.
+- The smoothness and freezing comparisons below use gain in rel_eval.
+- A→S (r=6) meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3434.
+  - On the same pairs, rel_fd gives 10/10 wins and a median gain of 0.3434 under the `matched.py` protocol.
+- R→S (r=6) meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3891.
+  - On the same pairs, rel_fd gives 10/10 wins and a median gain of 0.3891 under the `matched.py` protocol.
+- L→S (r=6) meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.4515.
+  - On the same pairs, rel_fd gives 10/10 wins and a median gain of 0.4515 under the `matched.py` protocol.
+- S→C (r=6) meets the 8-of-10 rule, with wins in 9/10 seeds with a pair and a median gain of 0.0216. The gain is an order of magnitude smaller than S’s gain over A/R/L (0.34–0.45). Freezing the smooth head adds little accuracy over training it.
+  - On the same pairs, rel_fd gives 9/10 wins and a median gain of 0.0215 under the `matched.py` protocol.
+- The results below list the layer–direction combinations that meet the 8-of-10 rule for gain in rel_l2. The Part 2 table covers all combinations.
+- Of the 84 layer–direction combinations, 74 meet the 8-of-10 rule.
+- A→C (r=2), l=1, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2910.
+- A→C (r=2), l=1, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2934.
+- A→C (r=2), l=1, gram_dir meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3969.
+- A→C (r=2), l=1, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3486.
+- A→C (r=2), l=2, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.5470.
+- A→C (r=2), l=2, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2847.
+- A→C (r=2), l=2, gram_dir meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2928.
+- A→C (r=2), l=2, random_unit meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.3320.
+- A→C (r=2), l=3, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.5686.
+- A→C (r=2), l=3, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2632.
+- A→C (r=2), l=3, random_unit meets the rule with wins in 8/10 seeds with a pair and a median gain of 0.1665.
+- A→C (r=6), l=1, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1153.
+- A→C (r=6), l=1, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1886.
+- A→C (r=6), l=1, gram_dir meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2202.
+- A→C (r=6), l=1, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2534.
+- A→C (r=6), l=2, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3544.
+- A→C (r=6), l=2, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2019.
+- A→C (r=6), l=2, gram_dir meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.0846.
+- A→C (r=6), l=2, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2004.
+- A→C (r=6), l=3, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3769.
+- A→C (r=6), l=3, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1532.
+- R→C (r=6), l=1, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1501.
+- R→C (r=6), l=1, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2112.
+- R→C (r=6), l=1, gram_dir meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.2196.
+- R→C (r=6), l=1, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2510.
+- R→C (r=6), l=2, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.4021.
+- R→C (r=6), l=2, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2245.
+- R→C (r=6), l=2, gram_dir meets the rule with wins in 8/10 seeds with a pair and a median gain of 0.0973.
+- R→C (r=6), l=2, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2611.
+- R→C (r=6), l=3, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.5168.
+- R→C (r=6), l=3, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1636.
+- R→C (r=6), l=3, random_unit meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.3815.
+- L→C (r=6), l=1, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1490.
+- L→C (r=6), l=1, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2081.
+- L→C (r=6), l=1, gram_dir meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.3992.
+- L→C (r=6), l=1, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2905.
+- L→C (r=6), l=2, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.4571.
+- L→C (r=6), l=2, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2498.
+- L→C (r=6), l=2, gram_dir meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.3285.
+- L→C (r=6), l=2, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3175.
+- L→C (r=6), l=3, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.5403.
+- L→C (r=6), l=3, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1924.
+- L→C (r=6), l=3, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3310.
+- R→S (r=6), l=1, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1102.
+- R→S (r=6), l=1, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2053.
+- R→S (r=6), l=1, gram_dir meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.1897.
+- R→S (r=6), l=1, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2343.
+- R→S (r=6), l=2, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3891.
+- R→S (r=6), l=2, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2222.
+- R→S (r=6), l=2, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2519.
+- R→S (r=6), l=3, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.5004.
+- R→S (r=6), l=3, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1626.
+- R→S (r=6), l=3, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3267.
+- L→S (r=6), l=1, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1653.
+- L→S (r=6), l=1, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1948.
+- L→S (r=6), l=1, gram_dir meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.3370.
+- L→S (r=6), l=1, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2732.
+- L→S (r=6), l=2, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.4515.
+- L→S (r=6), l=2, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2434.
+- L→S (r=6), l=2, gram_dir meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.3264.
+- L→S (r=6), l=2, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2981.
+- L→S (r=6), l=3, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.5332.
+- L→S (r=6), l=3, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2003.
+- L→S (r=6), l=3, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3202.
+- A→S (r=6), l=1, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1024.
+- A→S (r=6), l=1, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1747.
+- A→S (r=6), l=1, gram_dir meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2161.
+- A→S (r=6), l=1, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.2356.
+- A→S (r=6), l=2, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3434.
+- A→S (r=6), l=2, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1949.
+- A→S (r=6), l=2, gram_dir meets the rule with wins in 9/10 seeds with a pair and a median gain of 0.0728.
+- A→S (r=6), l=2, random_unit meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1865.
+- A→S (r=6), l=3, instr_swap meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.3742.
+- A→S (r=6), l=3, obj_shift meets the rule with wins in 10/10 seeds with a pair and a median gain of 0.1818.
+- For finite steps, apply the same 8-of-10 rule to rel_err_lens at each grid point.
+- A→C (r=2), Grid 1 f, meets the 8-of-10 rule at 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00, covering every point from the start through 1.00. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.75, 1.00.
+- A→C (r=2), Grid 2 target_da, meets the 8-of-10 rule at 0.02, 0.05, 0.10, 0.20, 0.35, covering every point from the start through 0.35. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.20, 0.35.
+- A→C (r=6), Grid 1 f, meets the 8-of-10 rule at 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00, covering every point from the start through 1.00. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.50, 0.75, 1.00.
+- A→C (r=6), Grid 2 target_da, meets the 8-of-10 rule at 0.02, 0.05, 0.10, 0.20, 0.35, covering every point from the start through 0.35. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.10, 0.20, 0.35.
+- R→C (r=6), Grid 1 f, meets the 8-of-10 rule at 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00, covering every point from the start through 1.00. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.50, 0.75, 1.00.
+- R→C (r=6), Grid 2 target_da, meets the 8-of-10 rule at 0.02, 0.05, 0.10, 0.20, 0.35, covering every point from the start through 0.35. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.10, 0.20, 0.35.
+- L→C (r=6), Grid 1 f, meets the 8-of-10 rule at 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00, covering every point from the start through 1.00. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.50, 0.75, 1.00.
+- L→C (r=6), Grid 2 target_da, meets the 8-of-10 rule at 0.02, 0.05, 0.10, 0.20, 0.35, covering every point from the start through 0.35. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.10, 0.20, 0.35.
+- R→S (r=6), Grid 1 f, meets the 8-of-10 rule at 0.01, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00, covering every point from the start through 1.00. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.50, 0.75, 1.00.
+- R→S (r=6), Grid 2 target_da, meets the 8-of-10 rule at 0.02, 0.05, 0.10, 0.20, 0.35, covering every point from the start through 0.35. The candidate’s median rel_err_nonlin is at least half its rel_err_lens at 0.10, 0.20, 0.35.
+- On Grid 2, the α cap rarely applies at target_da=0.02 (fraction 0.0005) and applies to most probes at 0.20 (0.79) and 0.35 (0.97). The median actual shift for C and S plateaus near 0.21, so the 0.20 and 0.35 grid points yield the same capped step.
 
-Числа выше — медианы по сидам после медианы по парам внутри сида. Сырые пары лежат в `runs/v4/block2/block2_results.json`.
+The reported values are medians across seeds of the medians across pairs within each seed. Raw pairs are in `runs/v4/block2/block2_results.json`.

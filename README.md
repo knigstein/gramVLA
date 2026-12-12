@@ -1,32 +1,32 @@
 # Gram-VLA
 
-Исследование выходных голов трансформера действий. Проверяем, как геометрия кодов дискретных бинов влияет на точность прогноза изменения команды при вмешательстве во внутреннее состояние модели.
+Gram-VLA studies output heads for an action transformer. We test how the geometry of discrete bin codes affects the accuracy of predictions about how an intervention on the model’s internal state changes its action.
 
-[Статья, версия 1.2](paper/main.pdf) · [Результаты экспериментов](#результаты) · [Воспроизведение](docs/reproduction.md)
+[Paper, version 1.2](paper/main.pdf) · [Experimental results](#results) · [Reproduction guide](docs/reproduction.md)
 
-## Результаты
+## Results
 
-В синтетической задаче выбора цели мы меняем состояние токена инструкции после второго блока. Средний якобиан оцениваем на отдельных калибровочных сценах, а ошибку прогноза — на тестовых. Чекпойнты сопоставляем при допуске 5% по валидационной MAE ожидаемого действия.
+In a synthetic target-selection task, we intervene on the instruction token state after the second block. We estimate the mean Jacobian on separate calibration scenes and measure prediction error on test scenes. We match checkpoints within a 5% tolerance on the validation MAE of the expected action.
 
-| Сравнение с плотной головой A | Ранг кандидата | Медианное снижение относительной ошибки | Сиды с выигрышем |
+| Comparison with dense head A | Candidate rank | Median reduction in relative error | Seeds with an improvement |
 |---|---:|---:|---:|
-| Фиксированная гармоническая голова C | 2 | 54,70% | 10/10 |
-| Фиксированная гармоническая голова C | 6 | 35,44% | 10/10 |
-| Обучаемая голова S с той же гармонической инициализацией | 6 | 34,34% | 10/10 |
+| Fixed harmonic head C | 2 | 54.70% | 10/10 |
+| Fixed harmonic head C | 6 | 35.44% | 10/10 |
+| Trainable head S with the same harmonic initialization | 6 | 34.34% | 10/10 |
 
-Выигрыш считают по относительной ошибке прогноза относительно центральной конечной разности. Сначала берут медиану по парам чекпойнтов внутри каждого сида, затем медиану по сидам.
+We measure the improvement in relative prediction error against the central finite difference. We first take the median across matched checkpoint pairs within each seed, then the median across seeds.
 
-В базовой пробе случайно инициализированная факторизация R и свободная низкоранговая голова L уступают плотной голове по медиане. Перестановка кодов сохраняет спектр головы C, но ухудшает валидационную MAE настолько, что сопоставимых пар с C и S нет. На третьем слое вдоль градиентного направления предиктора медианный выигрыш гладких голов становится отрицательным. Модель получает координаты и выдаёт одно двумерное действие. Десять сидов отражают вариативность обучения при одном разбиении сцен.
+In the baseline probe, the randomly initialized factorized head R and the unconstrained low-rank head L both underperform the dense head at the median. Permuting the codes preserves the spectrum of head C but degrades validation MAE enough that there are no matched pairs with C or S. At the third layer, along the predictor’s gradient direction, the smooth heads show a negative median improvement. The model takes coordinates as input and produces a single two-dimensional action. The ten seeds capture training variability for one fixed scene split.
 
-| Серия | Отчёт | Данные по сидам |
+| Experiment series | Report | Per-seed data |
 |---|---|---|
-| Блок 1 · сопоставление голов и разложение ошибки | [Отчёт](reports/block1_results_for_analysis.md) | [JSON](reports/block1_seeds.json) |
-| Блок 2 · гладкая инициализация, слои, направления и конечные шаги | [Отчёт](reports/block2_results_for_analysis.md) | [JSON](reports/block2_seeds.json) |
-| Дополнительные контроли · перестановка, дрейф кодов, RMS и энтропия | [Отчёт](reports/tier1_results_for_analysis.md) | [JSON](reports/tier1_seeds.json) |
+| Block 1 · head matching and error decomposition | [Report](reports/block1_results_for_analysis.md) | [JSON](reports/block1_seeds.json) |
+| Block 2 · smooth initialization, layers, directions, and finite steps | [Report](reports/block2_results_for_analysis.md) | [JSON](reports/block2_seeds.json) |
+| Additional controls · permutation, code drift, RMS, and entropy | [Report](reports/tier1_results_for_analysis.md) | [JSON](reports/tier1_seeds.json) |
 
-## Быстрый запуск
+## Quick start
 
-Из корня репозитория. Короткий прогон обучает A, B и C по 20 шагов на CPU и сохраняет результаты в локальном `gram-vla-toy/runs/`. Синтетические сцены генерируются внутри проекта.
+Run these commands from the repository root. The smoke run trains A, B, and C for 20 steps each on CPU and saves results under the local `gram-vla-toy/runs/` directory. The project generates the synthetic scenes itself.
 
 ```bash
 cd gram-vla-toy
@@ -39,17 +39,17 @@ python -m pytest -q -rs
 python -m gram_vla.train --config configs/smoke.toml --device cpu --runs-dir runs/smoke
 ```
 
-Полная последовательность команд, версии окружения, выходные файлы и сборка статьи описаны в [руководстве по воспроизведению](docs/reproduction.md).
+See the [reproduction guide](docs/reproduction.md) for the full command sequence, environment versions, output files, and paper build instructions.
 
-## Структура
+## Repository layout
 
-| Путь | Содержимое |
+| Path | Contents |
 |---|---|
-| [paper/](paper/) | PDF статьи, исходник LaTeX, библиография и пять исходных рисунков |
-| [reports/](reports/) | Архивные отчёты и компактные результаты по сидам |
-| [docs/](docs/) | Команды воспроизведения и сборки |
-| [gram_vla/](gram-vla-toy/gram_vla/) | Генератор сцен, модели, обучение и анализ вмешательств |
-| [configs/](gram-vla-toy/configs/) | Параметры обучения и сравнений |
-| [tests/](gram-vla-toy/tests/) | Тесты моделей, метрик и воспроизведения |
+| [paper/](paper/) | Paper PDF, LaTeX source, bibliography, and five original figures |
+| [reports/](reports/) | Archived reports and compact per-seed results |
+| [docs/](docs/) | Reproduction and build commands |
+| [gram_vla/](gram-vla-toy/gram_vla/) | Scene generation, models, training, and intervention analysis |
+| [configs/](gram-vla-toy/configs/) | Training and comparison settings |
+| [tests/](gram-vla-toy/tests/) | Model, metric, and reproduction tests |
 
-Ранние пилоты с LIBERO находятся в [libero_local](gram-vla-toy/gram_vla/libero_local/), [libero_rgb](gram-vla-toy/gram_vla/libero_rgb/) и [пакете Kaggle](gram-vla-toy/packaging/gramvla_kaggle_overfit/README_KAGGLE.md). Основные результаты статьи получены на синтетических сценах. Полные чекпойнты, датасеты и журналы прогонов хранятся локально.
+The early LIBERO pilots are in [libero_local](gram-vla-toy/gram_vla/libero_local/), [libero_rgb](gram-vla-toy/gram_vla/libero_rgb/), and the [Kaggle package](gram-vla-toy/packaging/gramvla_kaggle_overfit/README_KAGGLE.md). The paper’s main results use synthetic scenes. Full checkpoints, datasets, and run logs are stored locally.
