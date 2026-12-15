@@ -1,22 +1,24 @@
 # Gram-VLA
 
-Gram-VLA studies output heads for an action transformer. We test how the geometry of discrete bin codes affects the accuracy of predictions about how an intervention on the model’s internal state changes its action.
+[Paper v1.4 · Russian PDF](paper/main.pdf) · [Results](#results) · [Quick start](#quick-start) · [Reproduction guide](docs/reproduction.md)
 
-[Paper, version 1.2](paper/main.pdf) · [Experimental results](#results) · [Reproduction guide](docs/reproduction.md)
+**How well can we predict the change in an action when we intervene inside a transformer?** Gram-VLA studies this question in a synthetic target-selection task. A model receives object coordinates and an instruction, then predicts a distribution over discrete bins for each of two action coordinates. We use the expected coordinates as the action.
 
 ## Results
 
-In a synthetic target-selection task, we intervene on the instruction token state after the second block. We estimate the mean Jacobian on separate calibration scenes and measure prediction error on test scenes. We match checkpoints within a 5% tolerance on the validation MAE of the expected action.
+We perturb the instruction token after block 2 in the direction of an instruction swap. A mean Jacobian estimated on separate calibration scenes predicts the response on 128 test scenes. We compare checkpoints from the same seed within a 5% tolerance on validation mean absolute error (MAE).
 
-| Comparison with dense head A | Candidate rank | Median reduction in relative error | Seeds with an improvement |
-|---|---:|---:|---:|
-| Fixed harmonic head C | 2 | 54.70% | 10/10 |
-| Fixed harmonic head C | 6 | 35.44% | 10/10 |
-| Trainable head S with the same harmonic initialization | 6 | 34.34% | 10/10 |
+| Output head compared with dense head A | Rank | Matched pairs | Median reduction in relative prediction error | Seeds improved |
+|---|---:|---:|---:|---:|
+| C · fixed harmonic codes | 2 | 58 | 54.70% | 10/10 |
+| C · fixed harmonic codes | 6 | 65 | 35.44% | 10/10 |
+| S · trainable codes with harmonic initialization | 6 | 84 | 34.34% | 10/10 |
 
-We measure the improvement in relative prediction error against the central finite difference. We first take the median across matched checkpoint pairs within each seed, then the median across seeds.
+These percentages measure how accurately the model’s **response to intervention** can be predicted. We use a central finite difference as the reference, take the median paired improvement within each seed, then take the median across seeds. [Figure 2](paper/figures/fig2_main_results.pdf) shows all ten comparisons from Table 2.
 
-In the baseline probe, the randomly initialized factorized head R and the unconstrained low-rank head L both underperform the dense head at the median. Permuting the codes preserves the spectrum of head C but degrades validation MAE enough that there are no matched pairs with C or S. At the third layer, along the predictor’s gradient direction, the smooth heads show a negative median improvement. The model takes coordinates as input and produces a single two-dimensional action. The ten seeds capture training variability for one fixed scene split.
+**Limits.** The ten seeds share one scene split. The advantage persists for a full instruction swap in the five comparisons tested, but the median gain turns negative at block 3 along the predictor gradient. Permuting the codes preserves the spectrum while degrading action MAE enough to prevent matched comparisons with C or S.
+
+### Experiment archives
 
 | Experiment series | Report | Per-seed data |
 |---|---|---|
@@ -39,15 +41,15 @@ python -m pytest -q -rs
 python -m gram_vla.train --config configs/smoke.toml --device cpu --runs-dir runs/smoke
 ```
 
-See the [reproduction guide](docs/reproduction.md) for the full command sequence, environment versions, output files, and paper build instructions.
+See the [reproduction guide](docs/reproduction.md) for the full command sequence, environment versions, output files, and figure generation.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| [paper/](paper/) | Paper PDF, LaTeX source, bibliography, and five original figures |
+| [paper/](paper/) | Current manuscript and five vector figures |
 | [reports/](reports/) | Archived reports and compact per-seed results |
-| [docs/](docs/) | Reproduction and build commands |
+| [docs/](docs/) | Experiment and plotting instructions |
 | [gram_vla/](gram-vla-toy/gram_vla/) | Scene generation, models, training, and intervention analysis |
 | [configs/](gram-vla-toy/configs/) | Training and comparison settings |
 | [tests/](gram-vla-toy/tests/) | Model, metric, and reproduction tests |

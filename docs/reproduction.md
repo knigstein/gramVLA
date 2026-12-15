@@ -1,6 +1,6 @@
 # Reproducing Gram-VLA
 
-[Back to the README](../README.md) · [Paper](../paper/main.pdf)
+[Back to the README](../README.md) · [Paper v1.4](../paper/main.pdf)
 
 ## Environment
 
@@ -62,23 +62,38 @@ The [v2 configuration](../gram-vla-toy/configs/v2_matched.toml) enables `legacy_
 
 Compare the new reports with the [archived summaries](../README.md#results). Runtime and the number of skipped tests depend on the environment.
 
-## Building the paper
+## Checking Table 2 without training
 
-Install TeX Live with XeLaTeX, BibTeX, `latexmk`, and the Libertinus and CMU fonts. Run this command from the repository root.
+Run this from the repository root with Python 3. The archived JSON files contain the per-seed medians. Block 2 reports both backpropagation and finite-difference errors. Use `median_gain_fd` for Table 2, including the S → C comparison (2.15%).
 
 ```bash
-(cd paper && latexmk -xelatex -interaction=nonstopmode -halt-on-error -outdir=build main.tex)
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+from statistics import median
+
+for block, key in [(1, "median_gain"), (2, "median_gain_fd")]:
+    archive = Path(f"reports/block{block}_seeds.json")
+    for row in json.loads(archive.read_text(encoding="utf-8"))["comparisons"]:
+        seeds = row["seeds"]
+        gains = [seed[key] for seed in seeds]
+        pairs = sum(seed["n_pairs"] for seed in seeds)
+        wins = sum(gain > 0 for gain in gains)
+        print(row["name"], pairs, f"{wins}/{len(gains)}", f"{median(gains):+.2%}")
+PYTHON
 ```
 
-The command writes to `paper/build/main.pdf`. The repository contains [the published PDF](../paper/main.pdf) and the [original figures](../paper/figures/).
+## Manuscript and figures
 
-After running all three analysis series, you can plot alternative figures from the full JSON outputs. The script writes them separately from the paper figures. Run this command from the repository root.
+The [paper](../paper/main.pdf) and its [five vector figures](../paper/figures/) are available as PDFs. The LaTeX source for v1.4 is unavailable in this checkout.
+
+To generate alternative plots from the full results, run the following from the repository root after completing the experiments. The compact seed summaries alone are insufficient.
 
 ```bash
 gram-vla-toy/.venv/bin/python paper/plot_figures.py
 ```
 
-The alternative figures appear in `paper/generated_figures/`. For the arXiv source archive, include `paper/main.tex`, `paper/references.bib`, and the contents of `paper/figures/`. Put `main.tex` and `references.bib` at the archive root and the figures under `figures/`. Select XeLaTeX. For a Russian-language submission, place the complete English version first in the combined manuscript. [TeX submission guidelines](https://info.arxiv.org/help/submit_tex.html) · [Guidelines for non-English submissions](https://info.arxiv.org/help/faq/multilang.html)
+The plots go to `paper/generated_figures/`, leaving the manuscript figures intact. Use `--figure overview` to draw just the schematic without training.
 
 ## Optional LIBERO-Object test
 
