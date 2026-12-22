@@ -21,11 +21,11 @@ RULE = "#d9dfe6"
 PALE = "#eef4fa"
 
 FIGURES = {
-    "overview": "fig1_arxiv.pdf",
-    "results": "fig2_main_results.pdf",
-    "mechanism": "fig3_mechanism.pdf",
-    "robustness": "fig4_robustness.pdf",
-    "finite": "fig5_finite_step.pdf",
+    "overview": "fig1.pdf",
+    "results": "fig2.pdf",
+    "mechanism": "fig3.pdf",
+    "robustness": "fig4.pdf",
+    "finite": "fig5.pdf",
 }
 
 

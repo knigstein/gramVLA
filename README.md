@@ -1,8 +1,8 @@
 # Gram-VLA
 
-[Paper v1.4 · Russian PDF](paper/main.pdf) · [Results](#results) · [Quick start](#quick-start) · [Reproduction guide](docs/reproduction.md)
+[Paper v1.5 · Russian PDF](paper/main.pdf) · [Results](#results) · [Quick start](#quick-start) · [Reproduction guide](docs/reproduction.md)
 
-**How well can we predict the change in an action when we intervene inside a transformer?** Gram-VLA studies this question in a synthetic target-selection task. A model receives object coordinates and an instruction, then predicts a distribution over discrete bins for each of two action coordinates. We use the expected coordinates as the action.
+**Can the geometry of a transformer’s output head make the effects of internal interventions easier to predict?** Gram-VLA studies this question in a synthetic target-selection task. A model receives object coordinates and an instruction, then predicts a distribution over discrete bins for each of two action coordinates. We use the expected coordinates as the action.
 
 ## Results
 
@@ -14,7 +14,9 @@ We perturb the instruction token after block 2 in the direction of an instructio
 | C · fixed harmonic codes | 6 | 65 | 35.44% | 10/10 |
 | S · trainable codes with harmonic initialization | 6 | 84 | 34.34% | 10/10 |
 
-These percentages measure how accurately the model’s **response to intervention** can be predicted. We use a central finite difference as the reference, take the median paired improvement within each seed, then take the median across seeds. [Figure 2](paper/figures/fig2_main_results.pdf) shows all ten comparisons from Table 2.
+These percentages measure how accurately the model’s **response to intervention** can be predicted. We use a central finite difference as the reference, take the median paired improvement within each seed, then take the median across seeds. [Figure 2](paper/figures/fig2.pdf) shows all ten comparisons from Table 2.
+
+At rank 6, C and S reduce the median root mean square prediction error by 35.49% and 36.65%, respectively, with improvements in 7 of 10 seeds for each. The [supplement](paper/supplement/) contains the matched pairs and a script to reproduce these figures.
 
 **Limits.** The ten seeds share one scene split. The advantage persists for a full instruction swap in the five comparisons tested, but the median gain turns negative at block 3 along the predictor gradient. Permuting the codes preserves the spectrum while degrading action MAE enough to prevent matched comparisons with C or S.
 
@@ -47,7 +49,7 @@ See the [reproduction guide](docs/reproduction.md) for the full command sequence
 
 | Path | Contents |
 |---|---|
-| [paper/](paper/) | Current manuscript and five vector figures |
+| [paper/](paper/) | PDF, LaTeX source, vector figures, plotting scripts, and analysis supplement |
 | [reports/](reports/) | Archived reports and compact per-seed results |
 | [docs/](docs/) | Experiment and plotting instructions |
 | [gram_vla/](gram-vla-toy/gram_vla/) | Scene generation, models, training, and intervention analysis |

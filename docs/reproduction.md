@@ -1,6 +1,6 @@
 # Reproducing Gram-VLA
 
-[Back to the README](../README.md) · [Paper v1.4](../paper/main.pdf)
+[Back to the README](../README.md) · [Paper v1.5](../paper/main.pdf)
 
 ## Environment
 
@@ -85,7 +85,19 @@ PYTHON
 
 ## Manuscript and figures
 
-The [paper](../paper/main.pdf) and its [five vector figures](../paper/figures/) are available as PDFs. The LaTeX source for v1.4 is unavailable in this checkout.
+The [paper PDF](../paper/main.pdf) is built from [main.tex](../paper/main.tex) and the [five vector figures](../paper/figures/). Use TeX Live with XeLaTeX, Libertinus, DejaVu Sans Mono, and Russian Babel support. Run from the repository root.
+
+~~~bash
+(cd paper && latexmk -xelatex -interaction=nonstopmode -halt-on-error -outdir=build main.tex)
+~~~
+
+The build writes to paper/build/main.pdf. For Overleaf, upload main.tex and figures/ together, and select XeLaTeX. The bibliography is embedded in the source.
+
+The [supplement](../paper/supplement/) contains the 865 matched pairs and the per-seed relative-error and RMSE gains. Use Python 3 to verify the results without retraining.
+
+~~~bash
+python3 paper/supplement/check_errors.py | diff -u paper/supplement/gains.csv -
+~~~
 
 To generate alternative plots from the full results, run the following from the repository root after completing the experiments. The compact seed summaries alone are insufficient.
 

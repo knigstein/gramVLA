@@ -50,8 +50,11 @@ models/
 /.local-archive/
 
 # Keep the current manuscript at paper/main.pdf and its figures under figures/.
-# Versioned PDF imports are local drafts until promoted to main.pdf.
+# Versioned exports and ZIP bundles are kept locally.
 /paper/article_v*_*[0-9].pdf
+/paper/gramvla-*.pdf
+/paper/gramvla-*.zip
+/paper/smooth_motor_head_v*.pdf
 /paper/*.synctex
 /paper/*.toc
 /paper/*.lof
