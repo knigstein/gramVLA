@@ -1,6 +1,7 @@
 """Render the five paper figures from the Fourier codes and experiment archives."""
 
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -57,50 +58,71 @@ def title(axis, label):
 
 
 def overview():
-    figure, axes = plt.subplots(
-        1, 4, figsize=(6.35, 2.13), width_ratios=[2.15, 1, 1, 0.09], layout="constrained"
-    )
-    diagram, ordered, permuted, bar = axes
-    title(diagram, "(a) Intervention after block 2")
+    """Draw the intervention, the code geometry and paired run medians."""
+    with (Path(__file__).parent / "supplement/pairs.csv").open(encoding="utf-8") as f:
+        pairs = [r for r in csv.DictReader(f) if r["comparison"] == "A→C (r=6)"]
+    seeds = sorted({int(row["seed"]) for row in pairs})
+    errors = np.array([
+        [np.median([float(row["rel_fd_" + side]) for row in pairs
+                    if int(row["seed"]) == seed]) for side in ("reference", "candidate")]
+        for seed in seeds
+    ])
+
+    fig = plt.figure(figsize=(7.1, 2.43))
+    for left, label in [(0.005, "(a) Intervention"), (0.347, "(b) Smooth head C"),
+                        (0.70, "(c) Prediction error")]:
+        fig.text(left, 0.94, label, weight="bold", fontsize=8.8)
+    diagram = fig.add_axes([0.01, 0.03, 0.29, 0.865])
     diagram.set(xlim=(0, 1), ylim=(0, 1))
     diagram.set_axis_off()
-
-    boxes = [
-        (0.02, 0.71, 0.36, "Token states\nafter block 2", PALE),
-        (0.53, 0.71, 0.44, "Replace part of the\ninstruction token", PALE),
-        (0.02, 0.26, 0.36, "Calibration\nscenes", "#f5f6f8"),
-        (0.53, 0.26, 0.44, r"Mean transport $\bar J$" "\n" r"Predict response $\hat D$", "#f5f6f8"),
-    ]
-    for x, y, width, label, face in boxes:
+    for x, label in [(0.17, "Robot"), (0.39, "A"), (0.59, "B"), (0.82, "Instr.")]:
+        diagram.text(x, 0.94, label, ha="center", va="center", fontsize=7.5)
+        diagram.plot([x, x], [0.39, 0.895], color=GRAY, lw=0.8, zorder=0)
+    for y, label in [(0.835, "Block 1"), (0.71, "Block 2"), (0.46, "Block 3"),
+                     (0.335, "Block 4")]:
         diagram.add_patch(FancyBboxPatch(
-            (x, y), width, 0.20, boxstyle="round,pad=0.015", facecolor=face,
-            edgecolor=RULE, linewidth=0.7
-        ))
-        diagram.text(x + width / 2, y + 0.10, label, ha="center", va="center")
-    props = dict(arrowstyle="-|>", color=GRAY, linewidth=0.95)
-    diagram.annotate("", (0.505, 0.81), (0.395, 0.81), arrowprops=props)
-    diagram.annotate("", (0.505, 0.36), (0.395, 0.36), arrowprops=props)
-    diagram.text(0.75, 0.62, r"Blocks 3–4 and head $longrightarrow D$", ha="center", fontsize=7.6)
-    diagram.text(0.5, 0.075, r"Compare observed $D$ with predicted $\hat D$", ha="center", color=INK)
+            (0.06, y-0.04), 0.87, 0.08, boxstyle="round,pad=0.01",
+            facecolor=PALE, edgecolor=BLUE, lw=0.65))
+        diagram.text(0.495, y, label, ha="center", va="center")
+    diagram.plot([0.82, 0.82], [0.515, 0.652], color=ORANGE, lw=1.8)
+    diagram.plot(0.82, 0.585, "o", color=ORANGE, markersize=5)
+    diagram.text(0.40, 0.585, r"Shift $h_A$ toward $h_B$", fontsize=7.7,
+                 ha="center", va="center", color=ORANGE, backgroundcolor="white")
+    diagram.annotate("", (0.495, 0.175), (0.495, 0.29),
+                     arrowprops=dict(arrowstyle="-|>", color=GRAY, lw=0.9))
+    diagram.text(0.495, 0.115, "Action head", ha="center", va="center",
+                 bbox=dict(facecolor=PALE, edgecolor=BLUE, linewidth=0.6, pad=2.5))
+    diagram.text(0.495, 0.003, r"Command $(x,y)$", ha="center", va="bottom", fontsize=7.4)
 
     phases = np.linspace(0, np.pi, 33)
     weights = np.array([1.0, 0.5, 0.25])
     difference = phases[:, None] - phases
     gram = sum(w**2 * np.cos(k * difference) for k, w in enumerate(weights, 1)) / sum(weights**2)
-    shuffle = np.random.default_rng(1001).permutation(len(phases))
-    for axis, data, label in (
-        (ordered, gram, "(b) Ordered codes"),
-        (permuted, gram[np.ix_(shuffle, shuffle)], "(c) Permuted codes"),
-    ):
-        edges = np.arange(len(phases) + 1) - 0.5
-        img = axis.pcolormesh(edges, edges, data, vmin=-1, vmax=1, cmap="RdBu")
-        axis.set_aspect("equal")
-        axis.invert_yaxis()
-        title(axis, label)
-        axis.set(xticks=[0, 16, 32], yticks=[0, 16, 32], xlabel="Bin index")
-        axis.tick_params(length=2, pad=2)
-    figure.colorbar(img, cax=bar, label="Row cosine", ticks=[-1, 0, 1])
-    return figure
+    matrix = fig.add_axes([0.347, 0.252, 0.197, 0.575])
+    img = matrix.pcolormesh(gram, vmin=-1, vmax=1, cmap="RdBu")
+    matrix.invert_yaxis()
+    matrix.set(xticks=[0.5, 16.5, 32.5], yticks=[0.5, 16.5, 32.5],
+               xticklabels=["0", "16", "32"], yticklabels=["0", "16", "32"])
+    matrix.tick_params(length=0, pad=2, labelsize=7.4)
+    fig.colorbar(img, cax=fig.add_axes([0.563, 0.252, 0.015, 0.575]), ticks=[-1, 0, 1])
+    fig.text(0.347, 0.864, "Cosine similarity of codes", fontsize=7.5)
+    fig.text(0.479, 0.092, "Both axes index action bins", ha="center", fontsize=7.2)
+    fig.text(0.479, 0.03, f"Adjacent bins: mean ≈ {np.diag(gram, 1).mean():.2f}",
+             ha="center", fontsize=7.3)
+    axis = fig.add_axes([0.75, 0.235, 0.23, 0.60])
+    axis.set_axisbelow(True)
+    axis.grid(axis="y")
+    axis.plot([0, 1], errors.T, color="#98aabc", lw=0.85)
+    for i, color in enumerate((ORANGE, BLUE)):
+        axis.plot(np.full(len(seeds), i), errors[:, i], "o", markersize=4.1,
+                  markeredgecolor="white", markeredgewidth=0.35, color=color)
+    axis.set(xlim=(-0.17, 1.17), ylim=(0.40, 0.9), yticks=np.arange(0.4, 0.91, 0.1))
+    axis.set_xticks([0, 1], ["Dense A", "Smooth C"])
+    axis.tick_params(length=0, pad=3)
+    fig.text(0.848, 0.869, "Relative error · lower is better", fontsize=7.25, ha="center")
+    fig.text(0.855, 0.033, f"{len(seeds)} seeds · {len(pairs)} matched pairs",
+             ha="center", fontsize=7.3)
+    return fig
 
 
 def results(first, second, controls):

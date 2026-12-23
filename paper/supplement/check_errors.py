@@ -36,10 +36,10 @@ if __name__ == '__main__':
         pairs = archived_pairs(args.runs)
     else:
         with Path(__file__).with_name('pairs.csv').open(encoding='utf-8') as file:
-            reader = csv.reader(file)
-            if next(reader) != fields:
+            reader = csv.DictReader(file)
+            if not set(fields).issubset(reader.fieldnames or []):
                 raise ValueError('Invalid pairs.csv columns')
-            pairs = list(reader)
+            pairs = [[row[key] for key in fields] for row in reader]
     writer = csv.writer(sys.stdout,lineterminator='\n')
     writer.writerow(['comparison','seed','pairs','relative_gain','rmse_gain'])
     writer.writerows(aggregate(pairs))

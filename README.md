@@ -1,6 +1,6 @@
 # Gram-VLA
 
-[Paper v1.5 · Russian PDF](paper/main.pdf) · [Results](#results) · [Quick start](#quick-start) · [Reproduction guide](docs/reproduction.md)
+[Paper v1.7 · Russian PDF](paper/main.pdf) · [Results](#results) · [Quick start](#quick-start) · [Reproduction guide](docs/reproduction.md)
 
 **Can the geometry of a transformer’s output head make the effects of internal interventions easier to predict?** Gram-VLA studies this question in a synthetic target-selection task. A model receives object coordinates and an instruction, then predicts a distribution over discrete bins for each of two action coordinates. We use the expected coordinates as the action.
 
@@ -16,9 +16,9 @@ We perturb the instruction token after block 2 in the direction of an instructio
 
 These percentages measure how accurately the model’s **response to intervention** can be predicted. We use a central finite difference as the reference, take the median paired improvement within each seed, then take the median across seeds. [Figure 2](paper/figures/fig2.pdf) shows all ten comparisons from Table 2.
 
-At rank 6, C and S reduce the median root mean square prediction error by 35.49% and 36.65%, respectively, with improvements in 7 of 10 seeds for each. The [supplement](paper/supplement/) contains the matched pairs and a script to reproduce these figures.
+At rank 6, C and S reduce the median root mean square prediction error by 35.49% and 36.65%, respectively, with improvements in 7 of 10 seeds for each. The [supplement](paper/supplement/) contains the matched pairs and scripts to reproduce Tables 2, 4 and 13, the RMSE analysis and the training-step comparison.
 
-**Limits.** The ten seeds share one scene split. The advantage persists for a full instruction swap in the five comparisons tested, but the median gain turns negative at block 3 along the predictor gradient. Permuting the codes preserves the spectrum while degrading action MAE enough to prevent matched comparisons with C or S.
+**Limits.** The ten seeds share one scene split. At rank 6, only one A–C pair and four A–S pairs match at the same training step. Matching on MAE leaves training stage as a potential confound. The advantage persists for a full instruction swap in the five comparisons tested, but the median gain turns negative at block 3 along the predictor gradient. Permuting the codes preserves the spectrum while degrading action MAE enough to prevent matched comparisons with C or S.
 
 ### Experiment archives
 

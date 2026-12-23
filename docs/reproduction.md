@@ -1,6 +1,6 @@
 # Reproducing Gram-VLA
 
-[Back to the README](../README.md) · [Paper v1.5](../paper/main.pdf)
+[Back to the README](../README.md) · [Paper v1.7](../paper/main.pdf)
 
 ## Environment
 
@@ -93,10 +93,12 @@ The [paper PDF](../paper/main.pdf) is built from [main.tex](../paper/main.tex) a
 
 The build writes to paper/build/main.pdf. For Overleaf, upload main.tex and figures/ together, and select XeLaTeX. The bibliography is embedded in the source.
 
-The [supplement](../paper/supplement/) contains the 865 matched pairs and the per-seed relative-error and RMSE gains. Use Python 3 to verify the results without retraining.
+The [supplement](../paper/supplement/) contains the 865 matched pairs and the per-seed relative-error and RMSE gains. Use Python 3.8 or later to verify the per-seed gains, Tables 2, 4 and 13, and the sensitivity to training step without retraining.
 
 ~~~bash
 python3 paper/supplement/check_errors.py | diff -u paper/supplement/gains.csv -
+python3 paper/supplement/check_tables.py
+python3 paper/supplement/check_steps.py
 ~~~
 
 To generate alternative plots from the full results, run the following from the repository root after completing the experiments. The compact seed summaries alone are insufficient.
@@ -105,7 +107,7 @@ To generate alternative plots from the full results, run the following from the 
 gram-vla-toy/.venv/bin/python paper/plot_figures.py
 ```
 
-The plots go to `paper/generated_figures/`, leaving the manuscript figures intact. Use `--figure overview` to draw just the schematic without training.
+The plots go to `paper/generated_figures/`, leaving the manuscript figures intact. Use `--figure overview` to rebuild Figure 1 without training. Panel (c) uses the 65 matched A–C pairs at rank 6 in `paper/supplement/pairs.csv`. Each line joins two within-seed medians of relative prediction error.
 
 ## Optional LIBERO-Object test
 
