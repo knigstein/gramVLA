@@ -28,6 +28,12 @@ At rank 6, C and S reduce the median root mean square prediction error by 35.49%
 | Block 2 · smooth initialization, layers, directions, and finite steps | [Report](reports/block2_results_for_analysis.md) | [JSON](reports/block2_seeds.json) |
 | Additional controls · permutation, code drift, RMS, and entropy | [Report](reports/tier1_results_for_analysis.md) | [JSON](reports/tier1_seeds.json) |
 
+## Follow-up research
+
+[Predictability and controllability in Gram-VLA](research/predictability-vs-controllability/) · [По-русски](research/predictability-vs-controllability/README.ru.md)
+
+Can we predict the effect of an instruction patch accurately and still miss the requested action? This exploratory study compares semicircular and parabolic motor heads, separates prediction error from target error, and proposes a test of reachability under a fixed intervention budget. The note includes run-level measurements and a script to reproduce the comparisons.
+
 ## Quick start
 
 Run these commands from the repository root. The smoke run trains A, B, and C for 20 steps each on CPU and saves results under the local `gram-vla-toy/runs/` directory. The project generates the synthetic scenes itself.
