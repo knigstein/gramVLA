@@ -9,9 +9,9 @@ from torch.utils.data import DataLoader
 from gram_vla.data import soft_nll
 
 
-def fit(job, archive=False):
-    version = verify_protocol()
-    root = path(job)
+def fit(job, archive=False, *, root=None, builder=build, version=None):
+    version = verify_protocol() if version is None else version
+    root = path(job) if root is None else root
     if archive:
         assert job in e9_jobs()
         root = ROOT / "E9" / root.parent.name / root.name
@@ -26,7 +26,7 @@ def fit(job, archive=False):
     t0 = time.monotonic()
     sets = data(job[0])
     train, val = sets["train"], sets["val"]
-    m = build(job)
+    m = builder(job)
     trunk = hashlib.sha256()
     for k, v in m.state_dict().items():
         if k != "psi":
