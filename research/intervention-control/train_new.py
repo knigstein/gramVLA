@@ -3,15 +3,18 @@ import argparse
 import hashlib
 import json
 import time
-from common import (jobs, data, path, config, build, centered, torch, np, HERE,
+from common import (jobs, data, path, config, build, centered, torch, np, HERE, ROOT,
                     write, digest, verify_protocol, run_pool)
 from torch.utils.data import DataLoader
 from gram_vla.data import soft_nll
 
 
-def fit(job):
+def fit(job, archive=False):
     version = verify_protocol()
     root = path(job)
+    if archive:
+        assert job in e9_jobs()
+        root = ROOT / "E9" / root.parent.name / root.name
     root.mkdir(exist_ok=True, parents=True)
     completed = root / "run.json"
     cfg = config(job)
@@ -95,11 +98,24 @@ def audit():
     write(HERE / "results/validation.csv", curves)
 
 
+def e9_jobs():
+    return [(801+i, 141+3*i+j, h) for i in range(8) for j in range(3)
+            for h in ("C2", "Q0.25")]
+
+
+def restore(job):
+    return fit(job, archive=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--audit-only", action="store_true")
+    parser.add_argument("--restore-e9", action="store_true", help="Rebuild the 48 older open-attention weights separately")
     args = parser.parse_args()
+    if args.restore_e9:
+        run_pool(restore, e9_jobs(), args.workers)
+        raise SystemExit
     if not args.audit_only:
         run_pool(fit, jobs(), args.workers)
     audit()
