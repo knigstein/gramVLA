@@ -1,0 +1,5 @@
+suite,head,n,S,S_hurt,S_help,S_strong,S_strong_hurt,S_strong_help,L,L_hurt,L_help,L_strong,L_strong_hurt,L_strong_help,hurt_scenes,strong_hurt_scenes,splits_with_S_hurt,splits_with_S_strong_hurt
+point,C2,18432,6440,77,601,3093,6,10,3466,2,595,1701,1,48,71,6,12,5
+point,Q0.25,18432,5870,41,626,3727,4,36,3497,1,770,2117,0,173,40,4,9,3
+rgb,C2,12288,4283,79,464,2407,9,11,1566,0,397,816,0,80,77,9,10,5
+rgb,Q0.25,12288,4772,67,762,2737,3,111,1025,2,189,682,1,58,67,3,8,1
