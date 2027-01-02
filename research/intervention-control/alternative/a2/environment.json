@@ -1,0 +1,12 @@
+{
+  "python": "3.12.14",
+  "numpy": "2.5.5",
+  "gap": 1e-07,
+  "hashes": {
+    "protocol_a2.md": "4e9e930dd80a0db261d52ef43873b6501214fa6562a892233c1334875a54d59e",
+    "arm.py": "a95245734c56f392b645cbbcedcdaad2cb6dc04b0adca81a3056615761ceee56",
+    "endpoint.py": "59ed02e98eba6cf6946926157f84efdf7df7415e14a5d5014987527a51cecc85",
+    "bound.py": "716a7e08208c7c1bc6df00afe8cdef3ac8a70bebb76d7bca77311e7630146467",
+    "readiness.py": "cdd2c3f74a1ff907a3f507d819a9ddc860c916c5cbf0eb1b71fa211eb81bdc08"
+  }
+}

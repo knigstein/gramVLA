@@ -1,0 +1,14 @@
+{
+  "python": "3.12.14",
+  "numpy": "2.5.5",
+  "torch": "2.15.0",
+  "train_seed": 71000,
+  "train_scenes": 49152,
+  "test_scenes": 3072,
+  "threads": 1,
+  "hashes": {
+    "protocol.md": "9c15cadd235d19e9dc193dc56566bb7b162dfbdc46750275f8cee2bab8e2c1de",
+    "arm.py": "a95245734c56f392b645cbbcedcdaad2cb6dc04b0adca81a3056615761ceee56",
+    "experiment.py": "c2de46246c0de2aaf365f52650f5d491e256e77e6318033394647c0d4acee2b7"
+  }
+}

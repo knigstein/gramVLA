@@ -1,0 +1,18 @@
+{
+  "python": "3.12.14",
+  "numpy": "2.5.5",
+  "torch": "2.15.0",
+  "threads": 1,
+  "pairs": 5,
+  "training_per_pair": 12288,
+  "test_scenes": 4096,
+  "hashes": {
+    "protocol_a3.md": "50f0889c637dbad9c2bb31533c85724ced607285bedb5db89ae91d3d19bd9e50",
+    "arm.py": "a95245734c56f392b645cbbcedcdaad2cb6dc04b0adca81a3056615761ceee56",
+    "endpoint.py": "59ed02e98eba6cf6946926157f84efdf7df7415e14a5d5014987527a51cecc85",
+    "bound.py": "716a7e08208c7c1bc6df00afe8cdef3ac8a70bebb76d7bca77311e7630146467",
+    "experiment.py": "c2de46246c0de2aaf365f52650f5d491e256e77e6318033394647c0d4acee2b7",
+    "readiness.py": "cdd2c3f74a1ff907a3f507d819a9ddc860c916c5cbf0eb1b71fa211eb81bdc08",
+    "policy.py": "81e0b4e6d0b62622fbcf008af525bef60c7a7203b9090a4cf5963a1741814bba"
+  }
+}
