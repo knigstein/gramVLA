@@ -5,7 +5,6 @@ import hashlib
 
 def fingerprints():
     points = set()
-    seen = {}
     rows = []
     def check(source,split,kind,positions):
         x=positions.contiguous().float().numpy()
@@ -33,6 +32,15 @@ def fingerprints():
         for name,a,b in (("train",0,4096),("val",4096,4608),("calibration",4608,4736),("test",4736,5248)):
             check("E16",split,name,p[a:b])
         check("E16",split+20000,"feedback",scene(split+20000,128)[0])
+    for split in range(1901,1913):
+        for name,b in data(split).items():
+            check("E19",split,name,b.xy[::2,:3])
+    for start in (1301,1601):
+        for d in range(start,start+12):
+            for offset,n in ((40000,128),(70000,512)):
+                k=d+offset
+                u=(scene(k,5248)[0][-512:] if start==1601 else data(k)["test"].xy[::2,:3])
+                check("E18" if n==128 else "E18_repeat",k,"test",u[:n])
     write(HERE/"results/scenes.csv",rows)
     print(len(points),"unique FP32 position triples in enumerated splits")
 
