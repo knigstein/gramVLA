@@ -34,6 +34,10 @@ At rank 6, C and S reduce the median root mean square prediction error by 35.49%
 
 Can we predict the effect of an instruction patch accurately and still miss the requested action? This exploratory study compares semicircular and parabolic motor heads, separates prediction error from target error, and proposes a test of reachability under a fixed intervention budget. The note includes run-level measurements and a script to reproduce the comparisons.
 
+[Intervention prediction and motor reachability · E13–E22](research/intervention-control/README.md) · [Reproduction](research/intervention-control/reproduce.md)
+
+Across 252 new synthetic training runs, this study examines how an intervention budget affects target recovery. It includes an analytic counterexample, RGB feedback tests, bounds on small nonlinear interventions, residual branch experiments and a separate manipulator simulation. The linked report is in Russian.
+
 ## Quick start
 
 Run these commands from the repository root. The smoke run trains A, B, and C for 20 steps each on CPU and saves results under the local `gram-vla-toy/runs/` directory. The project generates the synthetic scenes itself.
