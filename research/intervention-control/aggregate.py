@@ -25,7 +25,7 @@ def h13(r):
     return int(r["pred"] <= .90 and r["rmse"] < 1 and r["goal"] >= 1.10)
 
 
-def combine(rows, schema, expected=None, repeats=3):
+def combine(rows, schema, expected=None, repeats=3, reference="C2"):
     """No division of marginal medians. Bootstrap over splits, not checkpoints."""
     index = {}
     names = [k for k in FIELDS if k in rows[0]]
@@ -55,8 +55,8 @@ def combine(rows, schema, expected=None, repeats=3):
             raw.append(dict(**attrs, head=head, **{k:np.median([
                 np.median([r[k] for r in batch]) for batch in by_split.values()]) for k in names}))
             refs = []
-            if head != "C2":
-                refs.append(("C2", cond, "heads"))
+            if head != reference:
+                refs.append((reference, cond, "heads"))
             if "method" in schema and attrs["method"] != "swap":
                 baseline = list(cond)
                 baseline[schema.index("method")] = "swap"
